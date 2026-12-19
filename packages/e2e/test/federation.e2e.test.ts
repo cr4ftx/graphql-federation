@@ -82,10 +82,10 @@ describe("federation through the router", () => {
     const result = await federation.graphql(`{ recipes { user { firstName } } }`);
 
     expect(result.errors).toBeUndefined();
-    const sent = federation.usersSubgraphRequests.slice(before);
-    expect(sent).toHaveLength(1);
-    expect(sent[0]!.query).toContain("_entities");
-    expect(sent[0]!.variables).toEqual({
+    const usersRequests = federation.usersSubgraphRequests.slice(before);
+    expect(usersRequests).toHaveLength(1);
+    expect(usersRequests[0]!.query).toContain("_entities");
+    expect(usersRequests[0]!.variables).toEqual({
       representations: expect.arrayContaining([
         { __typename: "User", id: ALICE_ID },
         { __typename: "User", id: BOB_ID },

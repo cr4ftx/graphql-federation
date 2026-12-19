@@ -17,6 +17,7 @@ Expose a federated gateway using apollo and hive, each of them propose a router 
 ```bash
 pnpm dev                 # compose the supergraph, start Postgres and the router
 pnpm test:integration    # run both subgraphs' integration tests (needs Docker)
+pnpm test:e2e            # query both subgraphs through the Hive router (needs Docker)
 
 # in each app (packages/nestjs-app, packages/fastify-yoga)
 pnpm migrate up          # apply migrations

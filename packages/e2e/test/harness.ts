@@ -1,8 +1,8 @@
-import { type ChildProcess, spawn } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { createServer as createHttpServer, type Server } from "node:http";
-import { createServer } from "node:net";
-import path from "node:path";
+import { type ChildProcess, spawn } from "child_process";
+import { readFileSync } from "fs";
+import { createServer as createHttpServer, type Server } from "http";
+import { createServer } from "net";
+import path from "path";
 
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import { composeServices } from "@theguild/federation-composition";
@@ -29,7 +29,6 @@ export type GraphQLRequest = { query: string; variables?: Record<string, unknown
 
 export type Federation = {
   graphql: (query: string, variables?: Record<string, unknown>) => Promise<GraphQLResponse>;
-  /** Every request the router sent to the users subgraph, oldest first. */
   usersSubgraphRequests: readonly GraphQLRequest[];
   stop: () => Promise<void>;
 };
@@ -45,20 +44,24 @@ const freePort = () =>
     });
   });
 
-const postGraphQL = async (url: string, query: string, variables?: Record<string, unknown>) => {
+const postGraphQL = async (url: string, request: GraphQLRequest) => {
   const response = await fetch(url, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ query, variables }),
+    body: JSON.stringify(request),
   });
   return (await response.json()) as GraphQLResponse;
 };
 
-const waitForGraphQL = async (url: string, timeoutMs: number) => {
+const waitForGraphQL = async (url: string, timeoutMs: number, child?: ChildProcess) => {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
+    // Surface a crash at boot right away instead of as a readiness timeout.
+    if (child && child.exitCode !== null) {
+      throw new Error(`${url} exited with code ${child.exitCode} before becoming ready`);
+    }
     try {
-      const result = await postGraphQL(url, "{ __typename }");
+      const result = await postGraphQL(url, { query: "{ __typename }" });
       if (result.data) return;
     } catch {
       // Not listening yet.
@@ -75,15 +78,19 @@ const startRecordingProxy = async (targetUrl: string) => {
     const chunks: Buffer[] = [];
     for await (const chunk of req) chunks.push(chunk as Buffer);
     const body = Buffer.concat(chunks).toString("utf8");
-    requests.push(JSON.parse(body) as GraphQLRequest);
-
-    const upstream = await fetch(targetUrl, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body,
-    });
-    res.writeHead(upstream.status, { "content-type": "application/json" });
-    res.end(await upstream.text());
+    try {
+      requests.push(JSON.parse(body) as GraphQLRequest);
+      const upstream = await fetch(targetUrl, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body,
+      });
+      res.writeHead(upstream.status, { "content-type": "application/json" });
+      res.end(await upstream.text());
+    } catch (error) {
+      // Fail the router's subgraph call instead of leaving it hanging.
+      res.writeHead(502).end(String(error));
+    }
   });
   await new Promise<void>((resolve) => server.listen(0, resolve));
   const { port } = server.address() as { port: number };
@@ -111,27 +118,30 @@ const migrateAndSeed = async (
   }
 };
 
-const startSubgraph = (
-  cwd: string,
-  command: string,
-  args: string[],
-  env: Record<string, string>,
-) => {
-  const child = spawn(command, args, {
+const startSubgraph = (cwd: string, command: string, args: string[], env: Record<string, string>) =>
+  spawn(command, args, {
     cwd,
     env: { ...process.env, ...env },
     // Own process group, so stopping also kills the node process tsx / nest spawn underneath.
     detached: true,
     stdio: ["ignore", "inherit", "inherit"],
   });
-  return child;
+
+const signalGroup = (child: ChildProcess, signal: NodeJS.Signals) => {
+  if (child.exitCode !== null || child.pid === undefined) return;
+  try {
+    process.kill(-child.pid, signal);
+  } catch (error) {
+    // The group can be gone before exitCode is updated.
+    if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+  }
 };
 
 const killGroup = (child: ChildProcess) =>
   new Promise<void>((resolve) => {
-    if (child.exitCode !== null || child.pid === undefined) return resolve();
+    if (child.exitCode !== null) return resolve();
     child.once("exit", () => resolve());
-    process.kill(-child.pid, "SIGTERM");
+    signalGroup(child, "SIGTERM");
   });
 
 export const startFederation = async (seed: Seed): Promise<Federation> => {
@@ -140,8 +150,13 @@ export const startFederation = async (seed: Seed): Promise<Federation> => {
   let router: StartedTestContainer | undefined;
   let usersProxy: Server | undefined;
 
+  // Detached children outlive us if the test run dies before afterAll; don't leave them listening.
+  const killOrphans = () => children.forEach((child) => signalGroup(child, "SIGKILL"));
+  process.once("exit", killOrphans);
+
   const stop = async () => {
-    usersProxy?.close();
+    process.off("exit", killOrphans);
+    await new Promise((resolve) => (usersProxy ? usersProxy.close(resolve) : resolve(undefined)));
     await Promise.all(children.map(killGroup));
     await router?.stop();
     await postgres?.stop();
@@ -168,19 +183,18 @@ export const startFederation = async (seed: Seed): Promise<Federation> => {
     ]);
 
     const [usersPort, recipesPort] = await Promise.all([freePort(), freePort()]);
-    children.push(
-      startSubgraph(USERS_DIR, "node_modules/.bin/nest", ["start"], {
-        PORT: String(usersPort),
-        DATABASE_URL: databaseUrl("users"),
-      }),
-      startSubgraph(RECIPES_DIR, "node_modules/.bin/tsx", ["src/main.ts"], {
-        PORT: String(recipesPort),
-        DATABASE_URL: databaseUrl("recipes"),
-      }),
-    );
+    const users = startSubgraph(USERS_DIR, "node_modules/.bin/nest", ["start"], {
+      PORT: String(usersPort),
+      DATABASE_URL: databaseUrl("users"),
+    });
+    const recipes = startSubgraph(RECIPES_DIR, "node_modules/.bin/tsx", ["src/main.ts"], {
+      PORT: String(recipesPort),
+      DATABASE_URL: databaseUrl("recipes"),
+    });
+    children.push(users, recipes);
     await Promise.all([
-      waitForGraphQL(`http://localhost:${usersPort}/graphql`, 120_000),
-      waitForGraphQL(`http://localhost:${recipesPort}/graphql`, 30_000),
+      waitForGraphQL(`http://localhost:${usersPort}/graphql`, 120_000, users),
+      waitForGraphQL(`http://localhost:${recipesPort}/graphql`, 30_000, recipes),
     ]);
 
     const proxy = await startRecordingProxy(`http://localhost:${usersPort}/graphql`);
@@ -203,7 +217,7 @@ export const startFederation = async (seed: Seed): Promise<Federation> => {
       throw new Error(`Supergraph composition failed: ${JSON.stringify(composition.errors)}`);
     }
 
-    router = await new GenericContainer("ghcr.io/graphql-hive/router:latest")
+    router = await new GenericContainer("ghcr.io/graphql-hive/router:0.6.2")
       .withCopyContentToContainer([
         { content: composition.supergraphSdl, target: "/app/supergraph.graphql" },
         {
@@ -219,7 +233,8 @@ export const startFederation = async (seed: Seed): Promise<Federation> => {
     await waitForGraphQL(routerUrl, 30_000);
 
     return {
-      graphql: (query, variables) => postGraphQL(routerUrl, query, variables),
+      graphql: (query, variables) =>
+        postGraphQL(routerUrl, { query, ...(variables && { variables }) }),
       usersSubgraphRequests: proxy.requests,
       stop,
     };
