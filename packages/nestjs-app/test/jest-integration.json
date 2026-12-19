@@ -2,7 +2,7 @@
   "moduleFileExtensions": ["js", "json", "ts"],
   "rootDir": "..",
   "testEnvironment": "node",
-  "testRegex": ".e2e-spec.ts$",
+  "testRegex": "\\.integration\\.test\\.ts$",
   "moduleNameMapper": {
     "^src/(.*)$": "<rootDir>/src/$1"
   },
