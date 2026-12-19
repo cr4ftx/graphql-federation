@@ -44,4 +44,17 @@ describe("federation through the router", () => {
     );
     expect(result.data.recipes).toHaveLength(2);
   });
+
+  it("resolves a user's recipes from the recipes subgraph", async () => {
+    const result = await federation.graphql(`{ users { firstName recipes { title } } }`);
+
+    expect(result.errors).toBeUndefined();
+    expect(result.data.users).toEqual(
+      expect.arrayContaining([
+        { firstName: "Alice", recipes: [{ title: "Curry" }] },
+        { firstName: "Bob", recipes: [{ title: "Pancakes" }] },
+      ]),
+    );
+    expect(result.data.users).toHaveLength(2);
+  });
 });
