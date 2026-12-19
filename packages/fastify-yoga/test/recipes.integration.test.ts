@@ -3,7 +3,7 @@ import path from "path";
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import type { FastifyInstance } from "fastify";
 import pg from "pg";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 const ALICE_ID = "00000000-0000-0000-0000-00000000a11c";
 const BOB_ID = "00000000-0000-0000-0000-000000000b0b";
@@ -49,6 +49,10 @@ beforeAll(async () => {
   const { buildApp } = await import("../src/app.js");
   app = buildApp();
 }, 120_000);
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 afterAll(async () => {
   await app?.close();
@@ -111,25 +115,30 @@ describe("recipes subgraph", () => {
     expect(result.data.recipe.user).toEqual({ __typename: "User", id: ALICE_ID });
   });
 
-  it("resolves recipes for User entities", async () => {
-    const result = await graphql(
-      `query ($representations: [_Any!]!) {
+  it.each(["false", "true"])(
+    "resolves recipes for User entities (DATA_LOADER=%s)",
+    async (dataLoader) => {
+      vi.stubEnv("DATA_LOADER", dataLoader);
+
+      const result = await graphql(
+        `query ($representations: [_Any!]!) {
         _entities(representations: $representations) {
           ... on User { id recipes { id } }
         }
       }`,
-      {
-        representations: [
-          { __typename: "User", id: ALICE_ID },
-          { __typename: "User", id: BOB_ID },
-        ],
-      },
-    );
+        {
+          representations: [
+            { __typename: "User", id: ALICE_ID },
+            { __typename: "User", id: BOB_ID },
+          ],
+        },
+      );
 
-    expect(result.errors).toBeUndefined();
-    expect(result.data._entities).toEqual([
-      { id: ALICE_ID, recipes: [{ id: CURRY_ID }] },
-      { id: BOB_ID, recipes: [{ id: PANCAKES_ID }] },
-    ]);
-  });
+      expect(result.errors).toBeUndefined();
+      expect(result.data._entities).toEqual([
+        { id: ALICE_ID, recipes: [{ id: CURRY_ID }] },
+        { id: BOB_ID, recipes: [{ id: PANCAKES_ID }] },
+      ]);
+    },
+  );
 });
