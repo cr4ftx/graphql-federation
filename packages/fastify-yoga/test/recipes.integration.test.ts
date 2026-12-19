@@ -116,6 +116,25 @@ describe("recipes subgraph", () => {
     expect(result.data.recipe.user).toEqual({ __typename: "User", id: ALICE_ID });
   });
 
+  it("resolves Recipe entities by id", async () => {
+    const result = await graphql(
+      `query ($representations: [_Any!]!) {
+        _entities(representations: $representations) {
+          ... on Recipe { id title }
+        }
+      }`,
+      {
+        representations: [
+          { __typename: "Recipe", id: PANCAKES_ID },
+          { __typename: "Recipe", id: "00000000-0000-0000-0000-000000000000" },
+        ],
+      },
+    );
+
+    expect(result.errors).toBeUndefined();
+    expect(result.data._entities).toEqual([{ id: PANCAKES_ID, title: "Bob's Pancakes" }, null]);
+  });
+
   it.each(["false", "true"])(
     "resolves recipes for User entities (DATA_LOADER=%s)",
     async (dataLoader) => {

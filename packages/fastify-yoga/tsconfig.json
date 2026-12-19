@@ -2,7 +2,6 @@
   "compilerOptions": {
     // File Layout
     // "rootDir": "./src",
-    "baseUrl": ".",
     "outDir": "./dist",
 
     // Environment Settings
@@ -38,8 +37,6 @@
     "isolatedModules": true,
     "noUncheckedSideEffectImports": true,
     "moduleDetection": "force",
-    "skipLibCheck": true,
-    "experimentalDecorators": true,
-    "emitDecoratorMetadata": true
+    "skipLibCheck": true
   }
 }

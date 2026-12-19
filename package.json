@@ -2,7 +2,7 @@
   "type": "module",
   "scripts": {
     "prepare": "git config --local core.hooksPath .hooks || true",
-    "compose": "node compose.ts",
+    "compose": "pnpm --dir packages/fastify-yoga print-schema && node compose.ts",
     "compose:watch": "node --watch --watch-path=./packages/nestjs-app/users.graphql --watch-path=./packages/fastify-yoga/recipe.graphql compose.ts",
     "docker": "docker compose up",
     "dev": "pnpm compose && pnpm docker",
