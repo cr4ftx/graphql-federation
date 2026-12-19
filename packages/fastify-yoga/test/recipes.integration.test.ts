@@ -1,0 +1,71 @@
+import path from "path";
+
+import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
+import type { FastifyInstance } from "fastify";
+import pg from "pg";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+const ALICE_ID = "00000000-0000-0000-0000-00000000a11c";
+const CURRY_ID = "00000000-0000-0000-0000-0000000c0001";
+
+let container: StartedPostgreSqlContainer;
+let app: FastifyInstance;
+
+const graphql = async (query: string, variables?: Record<string, unknown>) => {
+  const response = await app.inject({
+    method: "POST",
+    url: "/graphql",
+    payload: { query, variables },
+  });
+  return response.json();
+};
+
+beforeAll(async () => {
+  container = await new PostgreSqlContainer("postgres:18.2")
+    .withCopyFilesToContainer([
+      {
+        source: path.join(import.meta.dirname, "../../../schema.sql"),
+        target: "/docker-entrypoint-initdb.d/schema.sql",
+      },
+    ])
+    .start();
+
+  const client = new pg.Client({ connectionString: container.getConnectionUri() });
+  await client.connect();
+  await client.query(
+    `INSERT INTO "recipe" (id, title, description, user_id, ingredients) VALUES ($1, $2, $3, $4, $5)`,
+    [CURRY_ID, "Alice's Curry", "Spicy", ALICE_ID, ["Chicken", "Curry Powder"]],
+  );
+  await client.end();
+
+  // The pool is created when the module loads, so the env must be set before importing the app.
+  process.env.DATABASE_URL = container.getConnectionUri();
+  const { buildApp } = await import("../src/app.js");
+  app = buildApp();
+}, 120_000);
+
+afterAll(async () => {
+  await app?.close();
+  await container?.stop();
+});
+
+describe("recipes subgraph", () => {
+  it("returns a recipe by id", async () => {
+    const result = await graphql(
+      `query ($id: String!) {
+        recipe(id: $id) { id title description ingredients userId creationDate }
+      }`,
+      { id: CURRY_ID },
+    );
+
+    expect(result.errors).toBeUndefined();
+    expect(result.data.recipe).toEqual({
+      id: CURRY_ID,
+      title: "Alice's Curry",
+      description: "Spicy",
+      ingredients: ["Chicken", "Curry Powder"],
+      userId: ALICE_ID,
+      creationDate: expect.any(String),
+    });
+  });
+});
