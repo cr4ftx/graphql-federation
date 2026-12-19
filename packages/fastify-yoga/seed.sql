@@ -1,4 +1,7 @@
--- 50-100 recipes for each of the 100 users seeded by nestjs-app (same id derivation)
+TRUNCATE "recipe";
+
+-- 50-100 recipes for each of the 100 users seeded by nestjs-app; user ids use the
+-- same md5('user-' || n) derivation as nestjs-app/seed.sql.
 WITH recipe_data as (
   SELECT
     gen_random_uuid() as recipe_id,

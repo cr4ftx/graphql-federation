@@ -10,8 +10,8 @@
     "dev": "nest start --watch",
     "debug": "nest start --debug --watch",
     "migrate": "DATABASE_URL=${DATABASE_URL:-postgres://postgres:postgres@localhost:5432/users} node-pg-migrate",
-    "test": "vitest run",
-    "seed": "DATABASE_URL=${DATABASE_URL:-postgres://postgres:postgres@localhost:5432/users} node seed.mjs"
+    "seed": "DATABASE_URL=${DATABASE_URL:-postgres://postgres:postgres@localhost:5432/users} node seed.mjs",
+    "test": "vitest run"
   },
   "dependencies": {
     "@apollo/server": "5.1.0",
@@ -39,13 +39,10 @@
     "@types/pg": "8.16.0",
     "@types/supertest": "^6.0.2",
     "node-pg-migrate": "9.0.1",
-    "source-map-support": "^0.5.21",
     "supertest": "^7.0.0",
     "ts-loader": "^9.5.2",
-    "ts-node": "^10.9.2",
-    "tsconfig-paths": "^4.2.0",
     "typescript": "^5.7.3",
-    "unplugin-swc": "^2.0.0",
+    "unplugin-swc": "2.0.0",
     "vitest": "5.1.2"
   }
 }

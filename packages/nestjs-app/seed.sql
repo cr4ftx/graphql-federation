@@ -1,3 +1,5 @@
+TRUNCATE "user", "group";
+
 -- Ids are derived from n so fastify-yoga's seed can reference these users across databases.
 INSERT INTO
   "user"
