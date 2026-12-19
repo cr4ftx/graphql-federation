@@ -46,7 +46,7 @@ beforeAll(async () => {
 
   // The pool is created when the module loads, so the env must be set before importing the app.
   process.env.DATABASE_URL = container.getConnectionUri();
-  // eslint-disable-next-line @typescript-eslint/no-require-imports -- ts-jest runs CJS, where a dynamic import() needs --experimental-vm-modules.
+  // require, not import(): ts-jest runs CJS, where a dynamic import() needs --experimental-vm-modules.
   const { AppModule } = require("../src/app.module") as typeof import("../src/app.module");
   const moduleFixture = await Test.createTestingModule({ imports: [AppModule] }).compile();
   app = moduleFixture.createNestApplication();
