@@ -1,6 +1,6 @@
 TRUNCATE "user", "group";
 
--- Ids are derived from n so fastify-yoga's seed can reference these users across databases.
+-- Ids are derived from n so the recipes seed can reference these users across databases.
 INSERT INTO
   "user"
 SELECT

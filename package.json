@@ -2,13 +2,13 @@
   "type": "module",
   "scripts": {
     "prepare": "git config --local core.hooksPath .hooks || true",
-    "compose": "pnpm --dir packages/fastify-yoga print-schema && node compose.ts",
-    "compose:watch": "node --watch --watch-path=./packages/nestjs-app/users.graphql --watch-path=./packages/fastify-yoga/recipe.graphql compose.ts",
+    "compose": "pnpm --dir packages/recipes print-schema && node compose.ts",
+    "compose:watch": "node --watch --watch-path=./packages/users/users.graphql --watch-path=./packages/recipes/recipe.graphql compose.ts",
     "docker": "docker compose up",
     "dev": "pnpm compose && pnpm docker",
     "lint": "oxlint",
     "fmt": "oxfmt",
-    "test:integration": "pnpm --dir packages/fastify-yoga test && pnpm --dir packages/nestjs-app test",
+    "test:integration": "pnpm --dir packages/recipes test && pnpm --dir packages/users test",
     "test:e2e": "pnpm --dir packages/e2e test",
     "test:load": "gatling run"
   },

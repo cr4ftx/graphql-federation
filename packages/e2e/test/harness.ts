@@ -12,8 +12,8 @@ import pg from "pg";
 import { GenericContainer, type StartedTestContainer, TestContainers, Wait } from "testcontainers";
 
 const ROOT = path.resolve(import.meta.dirname, "../../..");
-const USERS_DIR = path.join(ROOT, "packages/nestjs-app");
-const RECIPES_DIR = path.join(ROOT, "packages/fastify-yoga");
+const USERS_DIR = path.join(ROOT, "packages/users");
+const RECIPES_DIR = path.join(ROOT, "packages/recipes");
 
 // Subgraphs run on the host; this is how the router container reaches them.
 const HOST_FROM_CONTAINER = "host.testcontainers.internal";

@@ -5,11 +5,11 @@ import { composeServices } from "@theguild/federation-composition";
 import { parse } from "graphql";
 
 const users = fs.readFileSync(
-  path.join(import.meta.dirname, "./packages/nestjs-app/users.graphql"),
+  path.join(import.meta.dirname, "./packages/users/users.graphql"),
   "utf8",
 );
 const recipes = fs.readFileSync(
-  path.join(import.meta.dirname, "./packages/fastify-yoga/recipe.graphql"),
+  path.join(import.meta.dirname, "./packages/recipes/recipe.graphql"),
   "utf8",
 );
 
