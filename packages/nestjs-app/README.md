@@ -47,14 +47,8 @@ $ pnpm run start:prod
 ## Run tests
 
 ```bash
-# unit tests
-$ pnpm run test
-
 # integration tests (needs Docker)
-$ pnpm run test:integration
-
-# test coverage
-$ pnpm run test:cov
+$ pnpm run test
 ```
 
 ## Deployment

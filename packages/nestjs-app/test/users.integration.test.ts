@@ -1,12 +1,12 @@
-import { execFile } from "child_process";
 import path from "path";
-import { promisify } from "util";
 
 import type { INestApplication } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
+import { runner } from "node-pg-migrate";
 import { Client } from "pg";
 import request from "supertest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const ALICE_ID = "00000000-0000-0000-0000-00000000a11c";
 const COOKS_GROUP_ID = "00000000-0000-0000-0000-00000000c00c";
@@ -24,12 +24,13 @@ const graphql = async (query: string, variables?: Record<string, unknown>) => {
 
 beforeAll(async () => {
   container = await new PostgreSqlContainer("postgres:18.2").start();
-  // node-pg-migrate is ESM-only and jest runs CJS, so go through its CLI rather than runner().
-  await promisify(execFile)(
-    path.join(__dirname, "../node_modules/.bin/node-pg-migrate"),
-    ["up", "--migrations-dir", path.join(__dirname, "../migrations")],
-    { env: { ...process.env, DATABASE_URL: container.getConnectionUri() } },
-  );
+  await runner({
+    databaseUrl: container.getConnectionUri(),
+    dir: path.join(__dirname, "../migrations"),
+    migrationsTable: "pgmigrations",
+    direction: "up",
+    log: () => {},
+  });
 
   const client = new Client({ connectionString: container.getConnectionUri() });
   await client.connect();
@@ -47,8 +48,7 @@ beforeAll(async () => {
 
   // The pool is created when the module loads, so the env must be set before importing the app.
   process.env.DATABASE_URL = container.getConnectionUri();
-  // require, not import(): ts-jest runs CJS, where a dynamic import() needs --experimental-vm-modules.
-  const { AppModule } = require("../src/app.module") as typeof import("../src/app.module");
+  const { AppModule } = await import("../src/app.module.js");
   const moduleFixture = await Test.createTestingModule({ imports: [AppModule] }).compile();
   app = moduleFixture.createNestApplication();
   await app.init();
