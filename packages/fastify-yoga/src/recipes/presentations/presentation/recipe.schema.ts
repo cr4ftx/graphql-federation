@@ -40,6 +40,11 @@ RecipeRef.implement({
   }),
 });
 
+builder.asEntity(RecipeRef, {
+  key: builder.selection<{ id: string }>("id"),
+  resolveReference: ({ id }) => recipeRepository.findById(id),
+});
+
 builder.queryType({
   fields: (t) => ({
     recipe: t.field({
