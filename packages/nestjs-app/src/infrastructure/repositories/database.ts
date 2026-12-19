@@ -1,10 +1,6 @@
 import { Pool } from "pg";
 
 export const pool = new Pool({
-  host: "localhost",
-  user: "postgres",
-  password: "postgres",
-  database: "recipes",
-  port: 5432,
+  connectionString: process.env.DATABASE_URL ?? "postgres://postgres:postgres@localhost:5432/users",
   max: 1,
 });

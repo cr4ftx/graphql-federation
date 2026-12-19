@@ -12,6 +12,23 @@ Expose a federated gateway using apollo and hive, each of them propose a router 
 - nestjs/apollo graphql app
 - fastify/yoga graphql app
 
+## Development
+
+```bash
+pnpm dev                 # compose the supergraph, start Postgres and the router
+pnpm test:integration    # run both subgraphs' integration tests (needs Docker)
+
+# in each app (packages/nestjs-app, packages/fastify-yoga)
+pnpm migrate up          # apply migrations
+pnpm seed                # load dev data
+pnpm dev                 # start the subgraph
+pnpm test                # integration tests (needs Docker)
+```
+
+Postgres hosts one database per subgraph: `users` (nestjs-app) and `recipes` (fastify-yoga).
+Each app reads `DATABASE_URL` and defaults to its database on `localhost:5432`.
+New migration: `pnpm migrate create <name> -j sql`.
+
 ## Features
 
 - [x] internal field resolver

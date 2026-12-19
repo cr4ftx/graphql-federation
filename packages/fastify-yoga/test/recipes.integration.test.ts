@@ -1,0 +1,145 @@
+import path from "path";
+
+import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
+import type { FastifyInstance } from "fastify";
+import { runner } from "node-pg-migrate";
+import pg from "pg";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+
+const ALICE_ID = "00000000-0000-0000-0000-00000000a11c";
+const BOB_ID = "00000000-0000-0000-0000-000000000b0b";
+const CURRY_ID = "00000000-0000-0000-0000-0000000c0001";
+const PANCAKES_ID = "00000000-0000-0000-0000-0000000c0002";
+
+let container: StartedPostgreSqlContainer;
+let app: FastifyInstance;
+
+const graphql = async (query: string, variables?: Record<string, unknown>) => {
+  const response = await app.inject({
+    method: "POST",
+    url: "/graphql",
+    payload: { query, variables },
+  });
+  return response.json();
+};
+
+beforeAll(async () => {
+  container = await new PostgreSqlContainer("postgres:18.2").start();
+  await runner({
+    databaseUrl: container.getConnectionUri(),
+    dir: path.join(import.meta.dirname, "../migrations"),
+    migrationsTable: "pgmigrations",
+    direction: "up",
+    log: () => {},
+  });
+
+  const client = new pg.Client({ connectionString: container.getConnectionUri() });
+  await client.connect();
+  await client.query(
+    `INSERT INTO "recipe" (id, title, description, user_id, ingredients) VALUES ($1, $2, $3, $4, $5)`,
+    [CURRY_ID, "Alice's Curry", "Spicy", ALICE_ID, ["Chicken", "Curry Powder"]],
+  );
+  await client.query(
+    `INSERT INTO "recipe" (id, title, description, user_id, ingredients) VALUES ($1, $2, $3, $4, $5)`,
+    [PANCAKES_ID, "Bob's Pancakes", null, BOB_ID, ["Flour", "Eggs"]],
+  );
+  await client.end();
+
+  // The pool is created when the module loads, so the env must be set before importing the app.
+  process.env.DATABASE_URL = container.getConnectionUri();
+  const { buildApp } = await import("../src/app.js");
+  app = buildApp();
+}, 120_000);
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+afterAll(async () => {
+  await app?.close();
+  await container?.stop();
+});
+
+describe("recipes subgraph", () => {
+  it("returns null for an unknown recipe id", async () => {
+    const result = await graphql(
+      `query ($id: String!) {
+        recipe(id: $id) { id }
+      }`,
+      { id: "00000000-0000-0000-0000-000000000000" },
+    );
+
+    expect(result.errors).toBeUndefined();
+    expect(result.data.recipe).toBeNull();
+  });
+
+  it("returns a recipe by id", async () => {
+    const result = await graphql(
+      `query ($id: String!) {
+        recipe(id: $id) { id title description ingredients userId creationDate }
+      }`,
+      { id: CURRY_ID },
+    );
+
+    expect(result.errors).toBeUndefined();
+    expect(result.data.recipe).toEqual({
+      id: CURRY_ID,
+      title: "Alice's Curry",
+      description: "Spicy",
+      ingredients: ["Chicken", "Curry Powder"],
+      userId: ALICE_ID,
+      creationDate: expect.any(String),
+    });
+  });
+
+  it("lists recipes, including the seeded ones", async () => {
+    const result = await graphql(`{ recipes { id title } }`);
+
+    expect(result.errors).toBeUndefined();
+    expect(result.data.recipes).toEqual(
+      expect.arrayContaining([
+        { id: CURRY_ID, title: "Alice's Curry" },
+        { id: PANCAKES_ID, title: "Bob's Pancakes" },
+      ]),
+    );
+  });
+
+  it("references the recipe's author as a User entity", async () => {
+    const result = await graphql(
+      `query ($id: String!) {
+        recipe(id: $id) { user { __typename id } }
+      }`,
+      { id: CURRY_ID },
+    );
+
+    expect(result.errors).toBeUndefined();
+    expect(result.data.recipe.user).toEqual({ __typename: "User", id: ALICE_ID });
+  });
+
+  it.each(["false", "true"])(
+    "resolves recipes for User entities (DATA_LOADER=%s)",
+    async (dataLoader) => {
+      vi.stubEnv("DATA_LOADER", dataLoader);
+
+      const result = await graphql(
+        `query ($representations: [_Any!]!) {
+          _entities(representations: $representations) {
+            ... on User { id recipes { id } }
+          }
+        }`,
+        {
+          representations: [
+            { __typename: "User", id: ALICE_ID },
+            { __typename: "User", id: BOB_ID },
+          ],
+        },
+      );
+
+      expect(result.errors).toBeUndefined();
+      expect(result.data._entities).toEqual([
+        { id: ALICE_ID, recipes: [{ id: CURRY_ID }] },
+        { id: BOB_ID, recipes: [{ id: PANCAKES_ID }] },
+      ]);
+    },
+  );
+});

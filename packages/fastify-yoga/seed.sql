@@ -1,34 +1,7 @@
-CREATE TABLE "user" (id UUID, first_name TEXT, last_name TEXT);
+TRUNCATE "recipe";
 
-CREATE TABLE "group" (id UUID, name TEXT, description TEXT);
-
-CREATE TABLE "recipe" (
-  id UUID,
-  title TEXT,
-  description TEXT,
-  user_id UUID,
-  ingredients TEXT[]
-);
-
-INSERT INTO
-  "user"
-SELECT
-  gen_random_uuid (),
-  'John',
-  'Doe'
-FROM
-  generate_series (1, 100);
-
-INSERT INTO
-  "group"
-SELECT
-  gen_random_uuid (),
-  'Group ' || n,
-  'The description of group 1'
-FROM
-  generate_series (1, 10) n;
-
--- Create 10-100 recipes per user with varied data
+-- 50-100 recipes for each of the 100 users seeded by nestjs-app; user ids use the
+-- same md5('user-' || n) derivation as nestjs-app/seed.sql.
 WITH recipe_data as (
   SELECT
     gen_random_uuid() as recipe_id,
@@ -68,7 +41,7 @@ WITH recipe_data as (
       WHEN 8 THEN 'Nutritious and satisfying meal for the whole family'
       ELSE 'A wonderful culinary experience you will love'
     END as description,
-    u.id as user_id,
+    md5('user-' || u.n)::uuid as user_id,
     -- Varied ingredients
     CASE (random() * 15)::int
       WHEN 0 THEN '{"Salmon", "Olive Oil", "Herbs", "Lemon", "Garlic"}'
@@ -88,9 +61,8 @@ WITH recipe_data as (
       ELSE '{"Mixed Vegetables", "Olive Oil", "Herbs", "Garlic", "Salt"}'
     END::text[] as ingredients
   FROM
-    "user" u
+    generate_series(1, 100) u(n)
   CROSS JOIN
-    -- Generate random number of recipes between 10 and 20 per user
     generate_series(1, (50 + random() * 50)::int) recipe_num
 )
 INSERT INTO "recipe" (id, title, description, user_id, ingredients)
