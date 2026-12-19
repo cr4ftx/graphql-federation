@@ -10,7 +10,8 @@
     "dev": "nest start --watch",
     "debug": "nest start --debug --watch",
     "migrate": "DATABASE_URL=${DATABASE_URL:-postgres://postgres:postgres@localhost:5432/users} node-pg-migrate",
-    "test": "vitest run"
+    "test": "vitest run",
+    "seed": "DATABASE_URL=${DATABASE_URL:-postgres://postgres:postgres@localhost:5432/users} node seed.mjs"
   },
   "dependencies": {
     "@apollo/server": "5.1.0",
