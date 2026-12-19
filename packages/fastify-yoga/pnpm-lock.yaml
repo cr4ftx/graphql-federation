@@ -4,13 +4,27 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+packageExtensionsChecksum: sha256-lB8m74SxQeb+V8Q5nDgJdvLdg3wgcxpvOUH2umv7Obg=
+
 importers:
 
   .:
     dependencies:
+      '@apollo/subgraph':
+        specifier: 2.12.0
+        version: 2.12.0(graphql@16.12.0)
       '@graphql-tools/utils':
         specifier: 10.10.0
         version: 10.10.0(graphql@16.12.0)
+      '@pothos/core':
+        specifier: 4.18.1
+        version: 4.18.1(graphql@16.12.0)
+      '@pothos/plugin-directives':
+        specifier: 4.3.3
+        version: 4.3.3(@pothos/core@4.18.1(graphql@16.12.0))(graphql@16.12.0)
+      '@pothos/plugin-federation':
+        specifier: 4.5.4
+        version: 4.5.4(@apollo/subgraph@2.12.0(graphql@16.12.0))(@pothos/core@4.18.1(graphql@16.12.0))(@pothos/plugin-directives@4.3.3(@pothos/core@4.18.1(graphql@16.12.0))(graphql@16.12.0))(graphql@16.12.0)
       dataloader:
         specifier: 2.2.3
         version: 2.2.3
@@ -33,9 +47,6 @@ importers:
         specifier: 8.18.0
         version: 8.18.0
     devDependencies:
-      '@apollo/subgraph':
-        specifier: 2.12.0
-        version: 2.12.0(graphql@16.12.0)
       '@graphql-codegen/cli':
         specifier: 6.0.1
         version: 6.0.1(@parcel/watcher@2.5.1)(@types/node@24.9.2)(graphql@16.12.0)(typescript@5.9.3)
@@ -921,6 +932,25 @@ packages:
 
   '@pinojs/redact@0.4.0':
     resolution: {integrity: sha512-k2ENnmBugE/rzQfEcdWHcCY+/FM3VLzH9cYEsbdsoqrvzAKRhUZeRNhAZvB8OitQJ1TBed3yqWtdjzS6wJKBwg==}
+
+  '@pothos/core@4.18.1':
+    resolution: {integrity: sha512-BkrVQ9e50jL+hRiR7bF5LVhJ62uzgpMATM4wANsiLQXPCpBCOSw5OTT3cEJYob1j8YaZYJe/gm+2K9O0tPHOEw==}
+    peerDependencies:
+      graphql: ^16.10.0 || ^17.0.0
+
+  '@pothos/plugin-directives@4.3.3':
+    resolution: {integrity: sha512-PQoW8y+daQdjkizVNt2RjqFHmdi3ujoPkiN/L6TBDDFseQvYnE3E0b7byA5/kSWudMCIAVi2Dz7Rz/EnBoWhJQ==}
+    peerDependencies:
+      '@pothos/core': '*'
+      graphql: ^16.10.0 || ^17.0.0
+
+  '@pothos/plugin-federation@4.5.4':
+    resolution: {integrity: sha512-Q2n9tpqEFFxbQ6420g7LeUvOaeNSABtL2M9YcFxI+0tbxIYCj5MCBQUHLybvlEZDYkW65wNrc4lQKuFxrKgP2Q==}
+    peerDependencies:
+      '@apollo/subgraph': ^2.0.0
+      '@pothos/core': '*'
+      '@pothos/plugin-directives': '*'
+      graphql: ^16.10.0 || ^17.0.0
 
   '@protobufjs/aspromise@1.1.2':
     resolution: {integrity: sha512-j+gKExEuLmKwvz3OgROXtrJ2UG2x8Ch2YZUxahh+s1F2HZ+wAceUNLkvy6zKCPVRkU++ZWQrdxsUeQXmcg4uoQ==}
@@ -3706,6 +3736,22 @@ snapshots:
       '@parcel/watcher-win32-x64': 2.5.1
 
   '@pinojs/redact@0.4.0': {}
+
+  '@pothos/core@4.18.1(graphql@16.12.0)':
+    dependencies:
+      graphql: 16.12.0
+
+  '@pothos/plugin-directives@4.3.3(@pothos/core@4.18.1(graphql@16.12.0))(graphql@16.12.0)':
+    dependencies:
+      '@pothos/core': 4.18.1(graphql@16.12.0)
+      graphql: 16.12.0
+
+  '@pothos/plugin-federation@4.5.4(@apollo/subgraph@2.12.0(graphql@16.12.0))(@pothos/core@4.18.1(graphql@16.12.0))(@pothos/plugin-directives@4.3.3(@pothos/core@4.18.1(graphql@16.12.0))(graphql@16.12.0))(graphql@16.12.0)':
+    dependencies:
+      '@apollo/subgraph': 2.12.0(graphql@16.12.0)
+      '@pothos/core': 4.18.1(graphql@16.12.0)
+      '@pothos/plugin-directives': 4.3.3(@pothos/core@4.18.1(graphql@16.12.0))(graphql@16.12.0)
+      graphql: 16.12.0
 
   '@protobufjs/aspromise@1.1.2': {}
 

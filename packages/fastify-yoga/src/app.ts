@@ -1,25 +1,12 @@
-import fs from "fs";
-import path from "path";
-
-import { buildSubgraphSchema } from "@apollo/subgraph";
-import type { GraphQLResolverMap } from "@apollo/subgraph/dist/schema-helper/resolverMap.js";
 import fastify, { type FastifyReply, type FastifyRequest } from "fastify";
-import { parse } from "graphql";
 import { createYoga } from "graphql-yoga";
 
 import { runWithDataLoaderContext } from "./recipes/presentations/presentation/dataloader.context.js";
-import { resolvers } from "./recipes/presentations/presentation/resolvers.js";
+import { schema } from "./recipes/presentations/presentation/schema.js";
 import { pool } from "./recipes/presentations/repository/database.js";
 
 export const buildApp = () => {
   const app = fastify({ logger: true });
-
-  const schema = buildSubgraphSchema({
-    typeDefs: parse(
-      fs.readFileSync(path.join(import.meta.dirname, "../recipe.graphql")).toString("utf8"),
-    ),
-    resolvers: resolvers as GraphQLResolverMap<any>,
-  });
 
   const yoga = createYoga<{
     req: FastifyRequest;

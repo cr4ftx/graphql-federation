@@ -17,7 +17,11 @@
     "seed": "DATABASE_URL=${DATABASE_URL:-postgres://postgres:postgres@localhost:5432/recipes} node seed.mjs"
   },
   "dependencies": {
+    "@apollo/subgraph": "2.12.0",
     "@graphql-tools/utils": "10.10.0",
+    "@pothos/core": "4.18.1",
+    "@pothos/plugin-directives": "4.3.3",
+    "@pothos/plugin-federation": "4.5.4",
     "dataloader": "2.2.3",
     "fastify": "5.6.1",
     "graphql": "16.12.0",
@@ -27,7 +31,6 @@
     "pg": "8.18.0"
   },
   "devDependencies": {
-    "@apollo/subgraph": "2.12.0",
     "@graphql-codegen/cli": "6.0.1",
     "@graphql-codegen/typescript-resolvers": "5.1.0",
     "@parcel/watcher": "2.5.1",
@@ -40,5 +43,14 @@
     "typescript": "5.9.3",
     "vitest": "5.1.2"
   },
-  "packageManager": "pnpm@10.20.0"
+  "packageManager": "pnpm@10.20.0",
+  "pnpm": {
+    "packageExtensions": {
+      "@pothos/plugin-federation": {
+        "peerDependencies": {
+          "@pothos/plugin-directives": "*"
+        }
+      }
+    }
+  }
 }
