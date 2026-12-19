@@ -96,4 +96,20 @@ describe("users subgraph", () => {
     expect(result.errors).toBeUndefined();
     expect(result.data.groups).toContainEqual({ id: COOKS_ID, name: "Cooks" });
   });
+
+  it("resolves a User entity reference", async () => {
+    const result = await graphql(
+      `query ($representations: [_Any!]!) {
+        _entities(representations: $representations) {
+          ... on User { id firstName lastName }
+        }
+      }`,
+      { representations: [{ __typename: "User", id: ALICE_ID }] },
+    );
+
+    expect(result.errors).toBeUndefined();
+    expect(result.data._entities).toEqual([
+      { id: ALICE_ID, firstName: "Alice", lastName: "Liddell" },
+    ]);
+  });
 });
