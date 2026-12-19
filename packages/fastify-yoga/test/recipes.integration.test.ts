@@ -50,6 +50,18 @@ afterAll(async () => {
 });
 
 describe("recipes subgraph", () => {
+  it("returns null for an unknown recipe id", async () => {
+    const result = await graphql(
+      `query ($id: String!) {
+        recipe(id: $id) { id }
+      }`,
+      { id: "00000000-0000-0000-0000-000000000000" },
+    );
+
+    expect(result.errors).toBeUndefined();
+    expect(result.data.recipe).toBeNull();
+  });
+
   it("returns a recipe by id", async () => {
     const result = await graphql(
       `query ($id: String!) {
