@@ -1,0 +1,29 @@
+# AGENTS.md
+
+A sandbox for Apollo Federation 2: two subgraphs behind a Hive router, each with its own Postgres database.
+
+## Subgraphs
+
+- **`packages/nestjs-app`** (users): schema-first. `users.graphql` is the source of truth; resolvers implement it.
+- **`packages/fastify-yoga`** (recipes): code-first with Pothos. The schema lives in `src/recipes/presentations/presentation/*.ts`. `recipe.graphql` is **generated**: change the Pothos code, then run `pnpm print-schema`. `test/schema.test.ts` goes red when the committed file drifts.
+  - The builder sets `defaultFieldNullability: false`, so fields are non-null unless marked `nullable: true`. That keeps the SDL matching the old contract.
+  - `DATA_LOADER=true` switches `User.recipes` to the batched dataloader; the unbatched path stays on purpose for benchmarking.
+
+## Composition
+
+Composition is file-based: `pnpm compose` prints the recipes SDL, composes both SDL files into `supergraph.graphql`, and the router reads that file. Commit the regenerated `recipe.graphql` and `supergraph.graphql` with any schema change. Composed output is unformatted, so run `pnpm fmt` afterwards to keep the diff to real changes.
+
+## Install
+
+One `pnpm install` at the root installs every package (pnpm workspace, version pinned by `packageManager`). pnpm fails the install on a dependency's unreviewed build script: decide it in `allowBuilds` in `pnpm-workspace.yaml` (`true` to run it, `false` to skip).
+
+`@pothos/plugin-federation` imports `@pothos/plugin-directives` without declaring it; the `packageExtensions` entry in `pnpm-workspace.yaml` patches that.
+
+## Tests
+
+All suites need Docker (Postgres via testcontainers).
+
+- **Integration** (`pnpm test:integration`, or `pnpm test` in a package): each subgraph over HTTP, including federation `_entities`. nestjs-app's vitest only picks up `test/**/*.integration.test.ts`.
+- **E2E** (`pnpm test:e2e`): starts both subgraphs and the Hive router, composing from the **committed** SDL files, so regenerate them before running.
+
+The pre-commit hook runs `pnpm fmt` (oxfmt) on every commit; `pnpm lint` runs oxlint.
