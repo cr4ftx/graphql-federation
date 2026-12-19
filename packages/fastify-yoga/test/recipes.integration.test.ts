@@ -110,4 +110,26 @@ describe("recipes subgraph", () => {
     expect(result.errors).toBeUndefined();
     expect(result.data.recipe.user).toEqual({ __typename: "User", id: ALICE_ID });
   });
+
+  it("resolves recipes for User entities", async () => {
+    const result = await graphql(
+      `query ($representations: [_Any!]!) {
+        _entities(representations: $representations) {
+          ... on User { id recipes { id } }
+        }
+      }`,
+      {
+        representations: [
+          { __typename: "User", id: ALICE_ID },
+          { __typename: "User", id: BOB_ID },
+        ],
+      },
+    );
+
+    expect(result.errors).toBeUndefined();
+    expect(result.data._entities).toEqual([
+      { id: ALICE_ID, recipes: [{ id: CURRY_ID }] },
+      { id: BOB_ID, recipes: [{ id: PANCAKES_ID }] },
+    ]);
+  });
 });
