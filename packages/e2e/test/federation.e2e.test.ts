@@ -57,4 +57,19 @@ describe("federation through the router", () => {
     );
     expect(result.data.users).toHaveLength(2);
   });
+
+  it("crosses subgraph boundaries more than once in a single query", async () => {
+    const result = await federation.graphql(
+      `query ($id: String!) {
+        recipe(id: $id) { title user { firstName recipes { id user { lastName } } } }
+      }`,
+      { id: CURRY_ID },
+    );
+
+    expect(result.errors).toBeUndefined();
+    expect(result.data.recipe).toEqual({
+      title: "Curry",
+      user: { firstName: "Alice", recipes: [{ id: CURRY_ID, user: { lastName: "Liddell" } }] },
+    });
+  });
 });
