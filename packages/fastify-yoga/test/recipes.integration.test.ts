@@ -2,6 +2,7 @@ import path from "path";
 
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import type { FastifyInstance } from "fastify";
+import { runner } from "node-pg-migrate";
 import pg from "pg";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -23,14 +24,14 @@ const graphql = async (query: string, variables?: Record<string, unknown>) => {
 };
 
 beforeAll(async () => {
-  container = await new PostgreSqlContainer("postgres:18.2")
-    .withCopyFilesToContainer([
-      {
-        source: path.join(import.meta.dirname, "../../../schema.sql"),
-        target: "/docker-entrypoint-initdb.d/schema.sql",
-      },
-    ])
-    .start();
+  container = await new PostgreSqlContainer("postgres:18.2").start();
+  await runner({
+    databaseUrl: container.getConnectionUri(),
+    dir: path.join(import.meta.dirname, "../migrations"),
+    migrationsTable: "pgmigrations",
+    direction: "up",
+    log: () => {},
+  });
 
   const client = new pg.Client({ connectionString: container.getConnectionUri() });
   await client.connect();
