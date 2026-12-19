@@ -1,2 +1,18 @@
+packages:
+  - packages/*
+
 allowBuilds:
   esbuild: true
+  # pnpm 12 fails the install on unreviewed build scripts. These ship prebuilt
+  # binaries or optional native speedups, so their scripts stay skipped.
+  "@apollo/protobufjs": false
+  "@swc/core": false
+  cpu-features: false
+  protobufjs: false
+  ssh2: false
+
+packageExtensions:
+  # The federation plugin imports the directives plugin without declaring it.
+  "@pothos/plugin-federation":
+    peerDependencies:
+      "@pothos/plugin-directives": "*"

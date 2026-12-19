@@ -17,6 +17,5 @@
     "testcontainers": "12.2.3",
     "typescript": "5.9.3",
     "vitest": "5.1.2"
-  },
-  "packageManager": "pnpm@10.20.0"
+  }
 }
