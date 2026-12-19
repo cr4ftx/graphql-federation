@@ -1,5 +1,6 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { createServer as createHttpServer, type Server } from "node:http";
 import { createServer } from "node:net";
 import path from "node:path";
 
@@ -24,8 +25,12 @@ export type Seed = {
 
 export type GraphQLResponse = { data?: any; errors?: unknown[] };
 
+export type GraphQLRequest = { query: string; variables?: Record<string, unknown> };
+
 export type Federation = {
   graphql: (query: string, variables?: Record<string, unknown>) => Promise<GraphQLResponse>;
+  /** Every request the router sent to the users subgraph, oldest first. */
+  usersSubgraphRequests: readonly GraphQLRequest[];
   stop: () => Promise<void>;
 };
 
@@ -61,6 +66,28 @@ const waitForGraphQL = async (url: string, timeoutMs: number) => {
     if (Date.now() > deadline) throw new Error(`${url} did not become ready in ${timeoutMs}ms`);
     await new Promise((resolve) => setTimeout(resolve, 250));
   }
+};
+
+// Sits between the router and a subgraph so tests can see the query plan's actual subgraph calls.
+const startRecordingProxy = async (targetUrl: string) => {
+  const requests: GraphQLRequest[] = [];
+  const server = createHttpServer(async (req, res) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of req) chunks.push(chunk as Buffer);
+    const body = Buffer.concat(chunks).toString("utf8");
+    requests.push(JSON.parse(body) as GraphQLRequest);
+
+    const upstream = await fetch(targetUrl, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body,
+    });
+    res.writeHead(upstream.status, { "content-type": "application/json" });
+    res.end(await upstream.text());
+  });
+  await new Promise<void>((resolve) => server.listen(0, resolve));
+  const { port } = server.address() as { port: number };
+  return { server, port, requests };
 };
 
 const migrateAndSeed = async (
@@ -111,8 +138,10 @@ export const startFederation = async (seed: Seed): Promise<Federation> => {
   const children: ChildProcess[] = [];
   let postgres: StartedPostgreSqlContainer | undefined;
   let router: StartedTestContainer | undefined;
+  let usersProxy: Server | undefined;
 
   const stop = async () => {
+    usersProxy?.close();
     await Promise.all(children.map(killGroup));
     await router?.stop();
     await postgres?.stop();
@@ -154,12 +183,15 @@ export const startFederation = async (seed: Seed): Promise<Federation> => {
       waitForGraphQL(`http://localhost:${recipesPort}/graphql`, 30_000),
     ]);
 
-    await TestContainers.exposeHostPorts(usersPort, recipesPort);
+    const proxy = await startRecordingProxy(`http://localhost:${usersPort}/graphql`);
+    usersProxy = proxy.server;
+
+    await TestContainers.exposeHostPorts(proxy.port, recipesPort);
     const composition = composeServices([
       {
         name: "users",
         typeDefs: parse(readFileSync(path.join(USERS_DIR, "users.graphql"), "utf8")),
-        url: `http://${HOST_FROM_CONTAINER}:${usersPort}/graphql`,
+        url: `http://${HOST_FROM_CONTAINER}:${proxy.port}/graphql`,
       },
       {
         name: "recipes",
@@ -188,6 +220,7 @@ export const startFederation = async (seed: Seed): Promise<Federation> => {
 
     return {
       graphql: (query, variables) => postGraphQL(routerUrl, query, variables),
+      usersSubgraphRequests: proxy.requests,
       stop,
     };
   } catch (error) {

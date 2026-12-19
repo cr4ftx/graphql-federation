@@ -76,6 +76,23 @@ describe("federation through the router", () => {
     });
   });
 
+  it("batches every user lookup into a single _entities request", async () => {
+    const before = federation.usersSubgraphRequests.length;
+
+    const result = await federation.graphql(`{ recipes { user { firstName } } }`);
+
+    expect(result.errors).toBeUndefined();
+    const sent = federation.usersSubgraphRequests.slice(before);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.query).toContain("_entities");
+    expect(sent[0]!.variables).toEqual({
+      representations: expect.arrayContaining([
+        { __typename: "User", id: ALICE_ID },
+        { __typename: "User", id: BOB_ID },
+      ]),
+    });
+  });
+
   it("returns null without errors for an unknown recipe", async () => {
     const result = await federation.graphql(
       `query ($id: String!) {
