@@ -8,6 +8,7 @@
     "dev": "pnpm compose && pnpm docker",
     "lint": "oxlint",
     "fmt": "oxfmt",
+    "test:integration": "pnpm --dir packages/fastify-yoga test && pnpm --dir packages/nestjs-app test",
     "test:load": "gatling run"
   },
   "devDependencies": {
