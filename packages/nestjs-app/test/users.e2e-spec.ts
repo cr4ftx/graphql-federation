@@ -7,6 +7,7 @@ import { Client } from "pg";
 import request from "supertest";
 
 const ALICE_ID = "00000000-0000-0000-0000-00000000a11c";
+const COOKS_ID = "00000000-0000-0000-0000-00000000c00c";
 
 let container: StartedPostgreSqlContainer;
 let app: INestApplication;
@@ -35,6 +36,11 @@ beforeAll(async () => {
     ALICE_ID,
     "Alice",
     "Liddell",
+  ]);
+  await client.query(`INSERT INTO "group" (id, name, description) VALUES ($1, $2, $3)`, [
+    COOKS_ID,
+    "Cooks",
+    "People who cook",
   ]);
   await client.end();
 
@@ -75,5 +81,19 @@ describe("users subgraph", () => {
 
     expect(result.errors).toBeUndefined();
     expect(result.data.user).toBeNull();
+  });
+
+  it("lists users, including the seeded one", async () => {
+    const result = await graphql(`{ users { id firstName } }`);
+
+    expect(result.errors).toBeUndefined();
+    expect(result.data.users).toContainEqual({ id: ALICE_ID, firstName: "Alice" });
+  });
+
+  it("lists groups, including the seeded one", async () => {
+    const result = await graphql(`{ groups { id name } }`);
+
+    expect(result.errors).toBeUndefined();
+    expect(result.data.groups).toContainEqual({ id: COOKS_ID, name: "Cooks" });
   });
 });
