@@ -1,0 +1,67 @@
+import path from "path";
+
+import type { INestApplication } from "@nestjs/common";
+import { Test } from "@nestjs/testing";
+import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
+import { Client } from "pg";
+import request from "supertest";
+
+const ALICE_ID = "00000000-0000-0000-0000-00000000a11c";
+
+let container: StartedPostgreSqlContainer;
+let app: INestApplication;
+
+const graphql = async (query: string, variables?: Record<string, unknown>) => {
+  const response = await request(app.getHttpServer())
+    .post("/graphql")
+    .send({ query, variables })
+    .expect(200);
+  return response.body;
+};
+
+beforeAll(async () => {
+  container = await new PostgreSqlContainer("postgres:18.2")
+    .withCopyFilesToContainer([
+      {
+        source: path.join(__dirname, "../../../schema.sql"),
+        target: "/docker-entrypoint-initdb.d/schema.sql",
+      },
+    ])
+    .start();
+
+  const client = new Client({ connectionString: container.getConnectionUri() });
+  await client.connect();
+  await client.query(`INSERT INTO "user" (id, first_name, last_name) VALUES ($1, $2, $3)`, [
+    ALICE_ID,
+    "Alice",
+    "Liddell",
+  ]);
+  await client.end();
+
+  // The pool is created when the module loads, so the env must be set before importing the app.
+  process.env.DATABASE_URL = container.getConnectionUri();
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- ts-jest runs CJS, where a dynamic import() needs --experimental-vm-modules.
+  const { AppModule } = require("../src/app.module") as typeof import("../src/app.module");
+  const moduleFixture = await Test.createTestingModule({ imports: [AppModule] }).compile();
+  app = moduleFixture.createNestApplication();
+  await app.init();
+}, 120_000);
+
+afterAll(async () => {
+  await app?.close();
+  await container?.stop();
+});
+
+describe("users subgraph", () => {
+  it("returns a user by id", async () => {
+    const result = await graphql(
+      `query ($id: String!) {
+        user(id: $id) { id firstName lastName }
+      }`,
+      { id: ALICE_ID },
+    );
+
+    expect(result.errors).toBeUndefined();
+    expect(result.data.user).toEqual({ id: ALICE_ID, firstName: "Alice", lastName: "Liddell" });
+  });
+});
