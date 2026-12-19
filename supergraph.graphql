@@ -61,6 +61,9 @@ enum join__Graph {
   USERS @join__graph(name: "users", url: "http://users/graphql")
 }
 
+"""
+A date-time string at UTC, such as 2007-12-03T10:15:30Z, compliant with the `date-time` format outlined in section 5.6 of the RFC 3339 profile of the ISO 8601 standard for representation of dates and times using the Gregorian calendar.This scalar is serialized to a string in ISO 8601 format and parsed from a string in ISO 8601 format.
+"""
 scalar DateTimeISO @join__type(graph: RECIPES)
 
 type Query @join__type(graph: RECIPES) @join__type(graph: USERS) {
@@ -81,7 +84,9 @@ type Recipe @join__type(graph: RECIPES, key: "id") @join__type(graph: USERS, key
   user: User! @join__field(graph: RECIPES)
 }
 
-type User @join__type(graph: RECIPES, key: "id") @join__type(graph: USERS, key: "id") {
+type User
+  @join__type(graph: RECIPES, key: "id", extension: true)
+  @join__type(graph: USERS, key: "id") {
   id: ID!
   recipes: [Recipe!]! @join__field(graph: RECIPES)
   firstName: String! @join__field(graph: USERS)

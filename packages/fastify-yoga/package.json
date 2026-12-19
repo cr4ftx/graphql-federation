@@ -10,11 +10,11 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "codegen": "graphql-codegen -c .graphqlrc.yml",
-    "codegen:watch": "graphql-codegen -c .graphqlrc.yml --watch",
     "dev": "tsx watch --clear-screen=false src/main.ts | pino-pretty",
     "migrate": "DATABASE_URL=${DATABASE_URL:-postgres://postgres:postgres@localhost:5432/recipes} node-pg-migrate",
-    "seed": "DATABASE_URL=${DATABASE_URL:-postgres://postgres:postgres@localhost:5432/recipes} node seed.mjs"
+    "seed": "DATABASE_URL=${DATABASE_URL:-postgres://postgres:postgres@localhost:5432/recipes} node seed.mjs",
+    "print-schema": "tsx src/print-schema.ts",
+    "print-schema:watch": "tsx watch src/print-schema.ts"
   },
   "dependencies": {
     "@apollo/subgraph": "2.12.0",
