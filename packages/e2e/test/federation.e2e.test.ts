@@ -4,6 +4,7 @@ import { type Federation, startFederation } from "./harness.js";
 
 const ALICE_ID = "00000000-0000-0000-0000-00000000a11c";
 const BOB_ID = "00000000-0000-0000-0000-000000000b0b";
+const CAROL_ID = "00000000-0000-0000-0000-0000000ca201";
 const CURRY_ID = "00000000-0000-0000-0000-0000000c0001";
 const PANCAKES_ID = "00000000-0000-0000-0000-0000000c0002";
 
@@ -13,8 +14,9 @@ beforeAll(async () => {
   federation = await startFederation({
     users: async (client) => {
       await client.query(
-        `INSERT INTO "user" (id, first_name, last_name) VALUES ($1, 'Alice', 'Liddell'), ($2, 'Bob', 'Builder')`,
-        [ALICE_ID, BOB_ID],
+        `INSERT INTO "user" (id, first_name, last_name)
+         VALUES ($1, 'Alice', 'Liddell'), ($2, 'Bob', 'Builder'), ($3, 'Carol', 'Danvers')`,
+        [ALICE_ID, BOB_ID, CAROL_ID],
       );
     },
     recipes: async (client) => {
@@ -53,9 +55,10 @@ describe("federation through the router", () => {
       expect.arrayContaining([
         { firstName: "Alice", recipes: [{ title: "Curry" }] },
         { firstName: "Bob", recipes: [{ title: "Pancakes" }] },
+        { firstName: "Carol", recipes: [] },
       ]),
     );
-    expect(result.data.users).toHaveLength(2);
+    expect(result.data.users).toHaveLength(3);
   });
 
   it("crosses subgraph boundaries more than once in a single query", async () => {
@@ -71,5 +74,17 @@ describe("federation through the router", () => {
       title: "Curry",
       user: { firstName: "Alice", recipes: [{ id: CURRY_ID, user: { lastName: "Liddell" } }] },
     });
+  });
+
+  it("returns null without errors for an unknown recipe", async () => {
+    const result = await federation.graphql(
+      `query ($id: String!) {
+        recipe(id: $id) { title user { firstName } }
+      }`,
+      { id: "00000000-0000-0000-0000-000000000000" },
+    );
+
+    expect(result.errors).toBeUndefined();
+    expect(result.data.recipe).toBeNull();
   });
 });
