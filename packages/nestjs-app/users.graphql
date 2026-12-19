@@ -1,12 +1,10 @@
+extend schema @link(url: "https://specs.apollo.dev/federation/v2.6", import: ["@key"])
+
 type User @key(fields: "id") {
   id: ID!
   firstName: String!
   lastName: String!
   groups: [Group!]!
-}
-
-extend type Recipe @key(fields: "id") {
-  id: ID! @external
 }
 
 type Group {

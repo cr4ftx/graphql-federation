@@ -74,14 +74,14 @@ type Query @join__type(graph: RECIPES) @join__type(graph: USERS) {
   groups: [Group!]! @join__field(graph: USERS)
 }
 
-type Recipe @join__type(graph: RECIPES, key: "id") @join__type(graph: USERS, key: "id") {
+type Recipe @join__type(graph: RECIPES, key: "id") {
   id: ID!
-  creationDate: DateTimeISO! @join__field(graph: RECIPES)
-  description: String @join__field(graph: RECIPES)
-  ingredients: [String!]! @join__field(graph: RECIPES)
-  title: String! @join__field(graph: RECIPES)
-  userId: String! @join__field(graph: RECIPES)
-  user: User! @join__field(graph: RECIPES)
+  creationDate: DateTimeISO!
+  description: String
+  ingredients: [String!]!
+  title: String!
+  userId: String!
+  user: User!
 }
 
 type User
