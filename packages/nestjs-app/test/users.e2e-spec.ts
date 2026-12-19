@@ -64,4 +64,16 @@ describe("users subgraph", () => {
     expect(result.errors).toBeUndefined();
     expect(result.data.user).toEqual({ id: ALICE_ID, firstName: "Alice", lastName: "Liddell" });
   });
+
+  it("returns null for an unknown user id", async () => {
+    const result = await graphql(
+      `query ($id: String!) {
+        user(id: $id) { id }
+      }`,
+      { id: "00000000-0000-0000-0000-000000000000" },
+    );
+
+    expect(result.errors).toBeUndefined();
+    expect(result.data.user).toBeNull();
+  });
 });
