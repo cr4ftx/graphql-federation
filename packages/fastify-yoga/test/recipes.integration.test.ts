@@ -98,4 +98,16 @@ describe("recipes subgraph", () => {
       ]),
     );
   });
+
+  it("references the recipe's author as a User entity", async () => {
+    const result = await graphql(
+      `query ($id: String!) {
+        recipe(id: $id) { user { __typename id } }
+      }`,
+      { id: CURRY_ID },
+    );
+
+    expect(result.errors).toBeUndefined();
+    expect(result.data.recipe.user).toEqual({ __typename: "User", id: ALICE_ID });
+  });
 });
