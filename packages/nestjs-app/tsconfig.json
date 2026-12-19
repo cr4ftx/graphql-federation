@@ -13,9 +13,13 @@
     "target": "ES2023",
     "sourceMap": true,
     "outDir": "./dist",
-    "baseUrl": "./",
+    "paths": { "src/*": ["./src/*"] },
+    // TS 6 defaults types to []; without this, Node globals only resolve via transitive imports.
+    "types": ["node"],
     "incremental": true,
     "skipLibCheck": true,
+    // TS 6 defaults strict to true; keep the pre-6 semantics and opt into checks individually.
+    "strict": false,
     "strictNullChecks": true,
     "forceConsistentCasingInFileNames": true,
     "noImplicitAny": false,
