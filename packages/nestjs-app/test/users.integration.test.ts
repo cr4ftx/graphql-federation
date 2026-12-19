@@ -1,4 +1,6 @@
+import { execFile } from "child_process";
 import path from "path";
+import { promisify } from "util";
 
 import type { INestApplication } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
@@ -21,14 +23,13 @@ const graphql = async (query: string, variables?: Record<string, unknown>) => {
 };
 
 beforeAll(async () => {
-  container = await new PostgreSqlContainer("postgres:18.2")
-    .withCopyFilesToContainer([
-      {
-        source: path.join(__dirname, "../../../schema.sql"),
-        target: "/docker-entrypoint-initdb.d/schema.sql",
-      },
-    ])
-    .start();
+  container = await new PostgreSqlContainer("postgres:18.2").start();
+  // node-pg-migrate is ESM-only and jest runs CJS, so go through its CLI rather than runner().
+  await promisify(execFile)(
+    path.join(__dirname, "../node_modules/.bin/node-pg-migrate"),
+    ["up", "--migrations-dir", path.join(__dirname, "../migrations")],
+    { env: { ...process.env, DATABASE_URL: container.getConnectionUri() } },
+  );
 
   const client = new Client({ connectionString: container.getConnectionUri() });
   await client.connect();
