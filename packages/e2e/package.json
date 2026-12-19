@@ -1,0 +1,22 @@
+{
+  "name": "e2e",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@testcontainers/postgresql": "12.2.3",
+    "@theguild/federation-composition": "0.20.2",
+    "@types/node": "24.9.2",
+    "@types/pg": "8.16.0",
+    "graphql": "16.11.0",
+    "node-pg-migrate": "9.0.1",
+    "pg": "8.18.0",
+    "testcontainers": "12.2.3",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2"
+  },
+  "packageManager": "pnpm@10.20.0"
+}

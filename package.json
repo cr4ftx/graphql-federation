@@ -9,6 +9,7 @@
     "lint": "oxlint",
     "fmt": "oxfmt",
     "test:integration": "pnpm --dir packages/fastify-yoga test && pnpm --dir packages/nestjs-app test",
+    "test:e2e": "pnpm --dir packages/e2e test",
     "test:load": "gatling run"
   },
   "devDependencies": {

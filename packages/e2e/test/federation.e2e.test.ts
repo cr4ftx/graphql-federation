@@ -1,0 +1,47 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import { type Federation, startFederation } from "./harness.js";
+
+const ALICE_ID = "00000000-0000-0000-0000-00000000a11c";
+const BOB_ID = "00000000-0000-0000-0000-000000000b0b";
+const CURRY_ID = "00000000-0000-0000-0000-0000000c0001";
+const PANCAKES_ID = "00000000-0000-0000-0000-0000000c0002";
+
+let federation: Federation;
+
+beforeAll(async () => {
+  federation = await startFederation({
+    users: async (client) => {
+      await client.query(
+        `INSERT INTO "user" (id, first_name, last_name) VALUES ($1, 'Alice', 'Liddell'), ($2, 'Bob', 'Builder')`,
+        [ALICE_ID, BOB_ID],
+      );
+    },
+    recipes: async (client) => {
+      await client.query(
+        `INSERT INTO "recipe" (id, title, user_id, ingredients)
+         VALUES ($1, 'Curry', $2, '{Chicken}'), ($3, 'Pancakes', $4, '{Flour}')`,
+        [CURRY_ID, ALICE_ID, PANCAKES_ID, BOB_ID],
+      );
+    },
+  });
+});
+
+afterAll(async () => {
+  await federation?.stop();
+});
+
+describe("federation through the router", () => {
+  it("resolves a recipe's user from the users subgraph", async () => {
+    const result = await federation.graphql(`{ recipes { title user { firstName lastName } } }`);
+
+    expect(result.errors).toBeUndefined();
+    expect(result.data.recipes).toEqual(
+      expect.arrayContaining([
+        { title: "Curry", user: { firstName: "Alice", lastName: "Liddell" } },
+        { title: "Pancakes", user: { firstName: "Bob", lastName: "Builder" } },
+      ]),
+    );
+    expect(result.data.recipes).toHaveLength(2);
+  });
+});
