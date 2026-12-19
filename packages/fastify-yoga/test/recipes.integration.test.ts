@@ -122,10 +122,10 @@ describe("recipes subgraph", () => {
 
       const result = await graphql(
         `query ($representations: [_Any!]!) {
-        _entities(representations: $representations) {
-          ... on User { id recipes { id } }
-        }
-      }`,
+          _entities(representations: $representations) {
+            ... on User { id recipes { id } }
+          }
+        }`,
         {
           representations: [
             { __typename: "User", id: ALICE_ID },
