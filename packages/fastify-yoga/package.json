@@ -37,15 +37,5 @@
     "tsx": "4.21.0",
     "typescript": "5.9.3",
     "vitest": "5.1.2"
-  },
-  "packageManager": "pnpm@10.20.0",
-  "pnpm": {
-    "packageExtensions": {
-      "@pothos/plugin-federation": {
-        "peerDependencies": {
-          "@pothos/plugin-directives": "*"
-        }
-      }
-    }
   }
 }

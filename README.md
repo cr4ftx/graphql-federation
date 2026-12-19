@@ -15,6 +15,7 @@ Expose a federated gateway using apollo and hive, each of them propose a router 
 ## Development
 
 ```bash
+pnpm install             # install every package
 pnpm dev                 # compose the supergraph, start Postgres and the router
 pnpm test:integration    # run both subgraphs' integration tests (needs Docker)
 pnpm test:e2e            # query both subgraphs through the Hive router (needs Docker)
