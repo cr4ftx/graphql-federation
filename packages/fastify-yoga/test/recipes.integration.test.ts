@@ -6,7 +6,9 @@ import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const ALICE_ID = "00000000-0000-0000-0000-00000000a11c";
+const BOB_ID = "00000000-0000-0000-0000-000000000b0b";
 const CURRY_ID = "00000000-0000-0000-0000-0000000c0001";
+const PANCAKES_ID = "00000000-0000-0000-0000-0000000c0002";
 
 let container: StartedPostgreSqlContainer;
 let app: FastifyInstance;
@@ -35,6 +37,10 @@ beforeAll(async () => {
   await client.query(
     `INSERT INTO "recipe" (id, title, description, user_id, ingredients) VALUES ($1, $2, $3, $4, $5)`,
     [CURRY_ID, "Alice's Curry", "Spicy", ALICE_ID, ["Chicken", "Curry Powder"]],
+  );
+  await client.query(
+    `INSERT INTO "recipe" (id, title, description, user_id, ingredients) VALUES ($1, $2, $3, $4, $5)`,
+    [PANCAKES_ID, "Bob's Pancakes", null, BOB_ID, ["Flour", "Eggs"]],
   );
   await client.end();
 
@@ -79,5 +85,17 @@ describe("recipes subgraph", () => {
       userId: ALICE_ID,
       creationDate: expect.any(String),
     });
+  });
+
+  it("lists recipes, including the seeded ones", async () => {
+    const result = await graphql(`{ recipes { id title } }`);
+
+    expect(result.errors).toBeUndefined();
+    expect(result.data.recipes).toEqual(
+      expect.arrayContaining([
+        { id: CURRY_ID, title: "Alice's Curry" },
+        { id: PANCAKES_ID, title: "Bob's Pancakes" },
+      ]),
+    );
   });
 });
