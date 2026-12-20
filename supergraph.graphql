@@ -107,7 +107,8 @@ type User
   @join__type(graph: RECIPES, key: "id", extension: true)
   @join__type(graph: USERS, key: "id") {
   id: ID!
-  recipes: [Recipe!]! @join__field(graph: RECIPES)
+  recipes(before: String, after: String, first: Int, last: Int): RecipeConnection!
+    @join__field(graph: RECIPES)
   firstName: String! @join__field(graph: USERS)
   lastName: String! @join__field(graph: USERS)
   groups: [Group!]! @join__field(graph: USERS)

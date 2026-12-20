@@ -43,5 +43,5 @@ type RecipeEdge {
 
 type User @key(fields: "id") @extends {
   id: ID! @external
-  recipes: [Recipe!]!
+  recipes(before: String, after: String, first: Int, last: Int): RecipeConnection!
 }

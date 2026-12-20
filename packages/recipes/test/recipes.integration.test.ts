@@ -4,14 +4,16 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testconta
 import type { FastifyInstance } from "fastify";
 import { runner } from "node-pg-migrate";
 import pg from "pg";
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const ALICE_ID = "00000000-0000-0000-0000-00000000a11c";
 const BOB_ID = "00000000-0000-0000-0000-000000000b0b";
 const CURRY_ID = "00000000-0000-0000-0000-0000000c0001";
 const PANCAKES_ID = "00000000-0000-0000-0000-0000000c0002";
+const SALAD_ID = "00000000-0000-0000-0000-0000000c0003";
 const CURRY_CREATED_AT = "2026-01-01T10:00:00.000Z";
 const PANCAKES_CREATED_AT = "2026-01-02T08:30:00.000Z";
+const SALAD_CREATED_AT = "2026-01-03T12:00:00.000Z";
 
 let container: StartedPostgreSqlContainer;
 let app: FastifyInstance;
@@ -45,6 +47,10 @@ beforeAll(async () => {
     `INSERT INTO "recipe" (id, title, description, user_id, ingredients, created_at) VALUES ($1, $2, $3, $4, $5, $6)`,
     [PANCAKES_ID, "Bob's Pancakes", null, BOB_ID, ["Flour", "Eggs"], PANCAKES_CREATED_AT],
   );
+  await client.query(
+    `INSERT INTO "recipe" (id, title, description, user_id, ingredients, created_at) VALUES ($1, $2, $3, $4, $5, $6)`,
+    [SALAD_ID, "Alice's Salad", null, ALICE_ID, ["Lettuce"], SALAD_CREATED_AT],
+  );
   await client.end();
 
   // The pool is created when the module loads, so the env must be set before importing the app.
@@ -55,6 +61,7 @@ beforeAll(async () => {
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.restoreAllMocks();
 });
 
 afterAll(async () => {
@@ -122,7 +129,7 @@ describe("recipes subgraph", () => {
 
     expect(second.errors).toBeUndefined();
     expect(second.data.recipes.edges).toEqual([{ node: { id: PANCAKES_ID } }]);
-    expect(second.data.recipes.pageInfo.hasNextPage).toBe(false);
+    expect(second.data.recipes.pageInfo.hasNextPage).toBe(true);
   });
 
   it("pages backwards with last and before", async () => {
@@ -136,10 +143,10 @@ describe("recipes subgraph", () => {
     const previous = await graphql(query, { before: last.data.recipes.pageInfo.startCursor });
 
     expect(last.errors).toBeUndefined();
-    expect(last.data.recipes.edges).toEqual([{ node: { id: PANCAKES_ID } }]);
+    expect(last.data.recipes.edges).toEqual([{ node: { id: SALAD_ID } }]);
     expect(last.data.recipes.pageInfo.hasPreviousPage).toBe(true);
-    expect(previous.data.recipes.edges).toEqual([{ node: { id: CURRY_ID } }]);
-    expect(previous.data.recipes.pageInfo.hasPreviousPage).toBe(false);
+    expect(previous.data.recipes.edges).toEqual([{ node: { id: PANCAKES_ID } }]);
+    expect(previous.data.recipes.pageInfo.hasPreviousPage).toBe(true);
   });
 
   it.each([
@@ -190,30 +197,78 @@ describe("recipes subgraph", () => {
     expect(result.data._entities).toEqual([{ id: PANCAKES_ID, title: "Bob's Pancakes" }, null]);
   });
 
-  it.each(["false", "true"])(
-    "resolves recipes for User entities (DATA_LOADER=%s)",
-    async (dataLoader) => {
-      vi.stubEnv("DATA_LOADER", dataLoader);
-
-      const result = await graphql(
-        `query ($representations: [_Any!]!) {
-          _entities(representations: $representations) {
-            ... on User { id recipes { id } }
+  const userRecipes = (representations: string[], args: string) =>
+    graphql(
+      `query ($representations: [_Any!]!) {
+        _entities(representations: $representations) {
+          ... on User {
+            id
+            recipes(${args}) {
+              edges { cursor node { id } }
+              pageInfo { hasNextPage hasPreviousPage startCursor endCursor }
+            }
           }
-        }`,
-        {
-          representations: [
-            { __typename: "User", id: ALICE_ID },
-            { __typename: "User", id: BOB_ID },
-          ],
-        },
-      );
+        }
+      }`,
+      { representations: representations.map((id) => ({ __typename: "User", id })) },
+    );
+
+  describe.each(["false", "true"])("User.recipes (DATA_LOADER=%s)", (dataLoader) => {
+    beforeEach(() => {
+      vi.stubEnv("DATA_LOADER", dataLoader);
+    });
+
+    it("returns the first page of each user's recipes, oldest first", async () => {
+      const result = await userRecipes([ALICE_ID, BOB_ID], "first: 1");
 
       expect(result.errors).toBeUndefined();
-      expect(result.data._entities).toEqual([
-        { id: ALICE_ID, recipes: [{ id: CURRY_ID }] },
-        { id: BOB_ID, recipes: [{ id: PANCAKES_ID }] },
+      const [alice, bob] = result.data._entities;
+      expect(alice.recipes.edges).toEqual([{ cursor: expect.any(String), node: { id: CURRY_ID } }]);
+      expect(alice.recipes.pageInfo).toEqual({
+        hasNextPage: true,
+        hasPreviousPage: false,
+        startCursor: alice.recipes.edges[0].cursor,
+        endCursor: alice.recipes.edges[0].cursor,
+      });
+      expect(bob.recipes.edges).toEqual([
+        { cursor: expect.any(String), node: { id: PANCAKES_ID } },
       ]);
-    },
-  );
+      expect(bob.recipes.pageInfo.hasNextPage).toBe(false);
+    });
+
+    it("returns the page after a user's cursor", async () => {
+      const first = await userRecipes([ALICE_ID], "first: 1");
+      const cursor = first.data._entities[0].recipes.pageInfo.endCursor;
+      const result = await userRecipes([ALICE_ID], `first: 1, after: "${cursor}"`);
+
+      expect(result.errors).toBeUndefined();
+      const { edges, pageInfo } = result.data._entities[0].recipes;
+      expect(edges).toEqual([{ cursor: expect.any(String), node: { id: SALAD_ID } }]);
+      expect(pageInfo).toMatchObject({ hasNextPage: false, hasPreviousPage: true });
+    });
+
+    it("returns the last page of a user's recipes", async () => {
+      const result = await userRecipes([ALICE_ID, BOB_ID], "last: 1");
+
+      expect(result.errors).toBeUndefined();
+      const [alice, bob] = result.data._entities;
+      expect(alice.recipes.edges).toEqual([{ cursor: expect.any(String), node: { id: SALAD_ID } }]);
+      expect(alice.recipes.pageInfo.hasPreviousPage).toBe(true);
+      expect(bob.recipes.edges).toEqual([
+        { cursor: expect.any(String), node: { id: PANCAKES_ID } },
+      ]);
+      expect(bob.recipes.pageInfo.hasPreviousPage).toBe(false);
+    });
+  });
+
+  it("loads every user's first page in one query with DATA_LOADER=true", async () => {
+    vi.stubEnv("DATA_LOADER", "true");
+    const { pool } = await import("../src/recipes/presentations/repository/database.js");
+    const query = vi.spyOn(pool, "query");
+
+    const result = await userRecipes([ALICE_ID, BOB_ID], "first: 1");
+
+    expect(result.errors).toBeUndefined();
+    expect(query).toHaveBeenCalledTimes(1);
+  });
 });

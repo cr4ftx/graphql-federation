@@ -6,7 +6,7 @@ import { createGraphQLError } from "graphql-yoga";
 import type { Recipe } from "../domain/recipe.js";
 import { type RecipeKey, recipeRepository } from "../repository/recipe.repository.js";
 import { builder } from "./builder.js";
-import { getRecipeLoader as getRecipeByUserIdLoader } from "./dataloader.context.js";
+import { getFirstPageLoader } from "./dataloader.context.js";
 
 const encodeCursor = ({ createdAt, id }: Recipe): string =>
   Buffer.from(JSON.stringify([createdAt.toISOString(), id])).toString("base64url");
@@ -33,20 +33,39 @@ const decodeCursor = (cursor: string): RecipeKey => {
 
 const RecipeRef = builder.objectRef<Recipe>("Recipe");
 
+// Shared by Query.recipes and User.recipes: same edges, same subgraph, so one type composes.
+const RecipeConnectionRef = builder.connectionObject(
+  { type: RecipeRef, name: "RecipeConnection" },
+  { name: "RecipeEdge" },
+);
+
 const UserRef = builder.externalRef("User", builder.selection<{ id: string }>("id")).implement({
   externalFields: (t) => ({
     id: t.id(),
   }),
   fields: (t) => ({
-    recipes: t.field({
-      type: [RecipeRef],
-      resolve: (user) => {
-        if (process.env.DATA_LOADER === "true") {
-          return getRecipeByUserIdLoader().load(user.id);
-        }
-        return recipeRepository.findAllByUserId(user.id);
+    recipes: t.connection(
+      {
+        type: RecipeRef,
+        resolve: (user, args) =>
+          resolveCursorConnection<Promise<Recipe[]>>(
+            { args, toCursor: encodeCursor },
+            ({ after, before, limit, inverted }) => {
+              // A cursor belongs to one user, so only cursorless first pages are batched.
+              if (process.env.DATA_LOADER === "true" && !after && !before) {
+                return getFirstPageLoader({ limit, inverted }).load(user.id);
+              }
+              return recipeRepository.findPageByUserId(user.id, {
+                limit,
+                inverted,
+                ...(after && { after: decodeCursor(after) }),
+                ...(before && { before: decodeCursor(before) }),
+              });
+            },
+          ),
       },
-    }),
+      RecipeConnectionRef,
+    ),
   }),
 });
 
@@ -98,8 +117,7 @@ builder.queryType({
               }),
           ),
       },
-      { name: "RecipeConnection" },
-      { name: "RecipeEdge" },
+      RecipeConnectionRef,
     ),
   }),
 });
