@@ -9,6 +9,7 @@ import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const ALICE_ID = "00000000-0000-0000-0000-00000000a11c";
+const BOB_ID = "00000000-0000-0000-0000-000000000b0b";
 const COOKS_GROUP_ID = "00000000-0000-0000-0000-00000000c00c";
 
 let container: StartedPostgreSqlContainer;
@@ -34,11 +35,19 @@ beforeAll(async () => {
 
   const client = new Client({ connectionString: container.getConnectionUri() });
   await client.connect();
-  await client.query(`INSERT INTO "user" (id, first_name, last_name) VALUES ($1, $2, $3)`, [
-    ALICE_ID,
-    "Alice",
-    "Liddell",
-  ]);
+  await client.query(
+    `INSERT INTO "user" (id, first_name, last_name, created_at) VALUES ($1, $2, $3, $4), ($5, $6, $7, $8)`,
+    [
+      ALICE_ID,
+      "Alice",
+      "Liddell",
+      "2026-01-01T10:00:00.000Z",
+      BOB_ID,
+      "Bob",
+      "Builder",
+      "2026-01-02T08:30:00.000Z",
+    ],
+  );
   await client.query(`INSERT INTO "group" (id, name, description) VALUES ($1, $2, $3)`, [
     COOKS_GROUP_ID,
     "Cooks",
@@ -84,11 +93,77 @@ describe("users subgraph", () => {
     expect(result.data.user).toBeNull();
   });
 
-  it("lists users, including the seeded one", async () => {
-    const result = await graphql(`{ users { id firstName } }`);
+  it("returns the first page of users, oldest first", async () => {
+    const result = await graphql(`{
+      users(first: 1) {
+        edges { cursor node { id firstName } }
+        pageInfo { hasNextPage endCursor }
+      }
+    }`);
 
     expect(result.errors).toBeUndefined();
-    expect(result.data.users).toContainEqual({ id: ALICE_ID, firstName: "Alice" });
+    const { edges, pageInfo } = result.data.users;
+    expect(edges).toEqual([
+      { cursor: expect.any(String), node: { id: ALICE_ID, firstName: "Alice" } },
+    ]);
+    expect(pageInfo).toEqual({ hasNextPage: true, endCursor: edges[0].cursor });
+  });
+
+  it("returns the page after a cursor", async () => {
+    const query = `query ($after: String) {
+      users(first: 1, after: $after) {
+        edges { node { id } }
+        pageInfo { hasNextPage endCursor }
+      }
+    }`;
+    const first = await graphql(query);
+    const second = await graphql(query, { after: first.data.users.pageInfo.endCursor });
+
+    expect(second.errors).toBeUndefined();
+    expect(second.data.users.edges).toEqual([{ node: { id: BOB_ID } }]);
+    expect(second.data.users.pageInfo.hasNextPage).toBe(false);
+  });
+
+  it("pages backwards with last and before", async () => {
+    const query = `query ($before: String) {
+      users(last: 1, before: $before) {
+        edges { node { id } }
+        pageInfo { hasPreviousPage startCursor }
+      }
+    }`;
+    const last = await graphql(query);
+    const previous = await graphql(query, { before: last.data.users.pageInfo.startCursor });
+
+    expect(last.errors).toBeUndefined();
+    expect(last.data.users.edges).toEqual([{ node: { id: BOB_ID } }]);
+    expect(last.data.users.pageInfo.hasPreviousPage).toBe(true);
+    expect(previous.data.users.edges).toEqual([{ node: { id: ALICE_ID } }]);
+    expect(previous.data.users.pageInfo.hasPreviousPage).toBe(false);
+  });
+
+  it.each([
+    ["not base64 JSON", "nope"],
+    ["the wrong shape", Buffer.from(JSON.stringify({ id: ALICE_ID })).toString("base64url")],
+    ["an invalid date", Buffer.from(JSON.stringify(["soon", ALICE_ID])).toString("base64url")],
+    [
+      "an invalid id",
+      Buffer.from(JSON.stringify(["2026-01-01T10:00:00.000Z", "1"])).toString("base64url"),
+    ],
+  ])("rejects a cursor that is %s", async (_, after) => {
+    const result = await graphql(
+      `query ($after: String) { users(after: $after) { edges { node { id } } } }`,
+      { after },
+    );
+
+    expect(result.errors).toEqual([expect.objectContaining({ message: "Invalid cursor" })]);
+  });
+
+  it("rejects a negative page size", async () => {
+    const result = await graphql(`{ users(first: -1) { edges { node { id } } } }`);
+
+    expect(result.errors).toEqual([
+      expect.objectContaining({ message: 'Argument "first" must be a non-negative integer' }),
+    ]);
   });
 
   it("lists groups, including the seeded one", async () => {

@@ -262,6 +262,9 @@ importers:
       '@pothos/plugin-federation':
         specifier: 4.5.4
         version: 4.5.4(@apollo/subgraph@2.12.0(graphql@16.12.0))(@pothos/core@4.18.1(graphql@16.12.0))(@pothos/plugin-directives@4.3.3(@pothos/core@4.18.1(graphql@16.12.0))(graphql@16.12.0))(graphql@16.12.0)
+      '@pothos/plugin-relay':
+        specifier: 4.9.1
+        version: 4.9.1(@pothos/core@4.18.1(graphql@16.12.0))(graphql@16.12.0)
       dataloader:
         specifier: 2.2.3
         version: 2.2.3
@@ -1566,6 +1569,12 @@ packages:
       '@apollo/subgraph': ^2.0.0
       '@pothos/core': '*'
       '@pothos/plugin-directives': '*'
+      graphql: ^16.10.0 || ^17.0.0
+
+  '@pothos/plugin-relay@4.9.1':
+    resolution: {integrity: sha512-GjoZ3RKE8piuCU5DunigQC4DKBZzJjXnEdBSTlzFFaPj4kDaVicSpTY2GYhA1SSn++4GbGg+/7m1mHFJ5vN+lw==}
+    peerDependencies:
+      '@pothos/core': '*'
       graphql: ^16.10.0 || ^17.0.0
 
   '@protobufjs/aspromise@1.1.2':
@@ -5651,6 +5660,11 @@ snapshots:
       '@apollo/subgraph': 2.12.0(graphql@16.12.0)
       '@pothos/core': 4.18.1(graphql@16.12.0)
       '@pothos/plugin-directives': 4.3.3(@pothos/core@4.18.1(graphql@16.12.0))(graphql@16.12.0)
+      graphql: 16.12.0
+
+  '@pothos/plugin-relay@4.9.1(@pothos/core@4.18.1(graphql@16.12.0))(graphql@16.12.0)':
+    dependencies:
+      '@pothos/core': 4.18.1(graphql@16.12.0)
       graphql: 16.12.0
 
   '@protobufjs/aspromise@1.1.2': {}

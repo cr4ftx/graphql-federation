@@ -10,6 +10,8 @@ const ALICE_ID = "00000000-0000-0000-0000-00000000a11c";
 const BOB_ID = "00000000-0000-0000-0000-000000000b0b";
 const CURRY_ID = "00000000-0000-0000-0000-0000000c0001";
 const PANCAKES_ID = "00000000-0000-0000-0000-0000000c0002";
+const CURRY_CREATED_AT = "2026-01-01T10:00:00.000Z";
+const PANCAKES_CREATED_AT = "2026-01-02T08:30:00.000Z";
 
 let container: StartedPostgreSqlContainer;
 let app: FastifyInstance;
@@ -36,12 +38,12 @@ beforeAll(async () => {
   const client = new pg.Client({ connectionString: container.getConnectionUri() });
   await client.connect();
   await client.query(
-    `INSERT INTO "recipe" (id, title, description, user_id, ingredients) VALUES ($1, $2, $3, $4, $5)`,
-    [CURRY_ID, "Alice's Curry", "Spicy", ALICE_ID, ["Chicken", "Curry Powder"]],
+    `INSERT INTO "recipe" (id, title, description, user_id, ingredients, created_at) VALUES ($1, $2, $3, $4, $5, $6)`,
+    [CURRY_ID, "Alice's Curry", "Spicy", ALICE_ID, ["Chicken", "Curry Powder"], CURRY_CREATED_AT],
   );
   await client.query(
-    `INSERT INTO "recipe" (id, title, description, user_id, ingredients) VALUES ($1, $2, $3, $4, $5)`,
-    [PANCAKES_ID, "Bob's Pancakes", null, BOB_ID, ["Flour", "Eggs"]],
+    `INSERT INTO "recipe" (id, title, description, user_id, ingredients, created_at) VALUES ($1, $2, $3, $4, $5, $6)`,
+    [PANCAKES_ID, "Bob's Pancakes", null, BOB_ID, ["Flour", "Eggs"], PANCAKES_CREATED_AT],
   );
   await client.end();
 
@@ -88,20 +90,73 @@ describe("recipes subgraph", () => {
       description: "Spicy",
       ingredients: ["Chicken", "Curry Powder"],
       userId: ALICE_ID,
-      creationDate: expect.any(String),
+      creationDate: CURRY_CREATED_AT,
     });
   });
 
-  it("lists recipes, including the seeded ones", async () => {
-    const result = await graphql(`{ recipes { id title } }`);
+  it("returns the first page of recipes, oldest first", async () => {
+    const result = await graphql(`{
+      recipes(first: 1) {
+        edges { cursor node { id title } }
+        pageInfo { hasNextPage endCursor }
+      }
+    }`);
 
     expect(result.errors).toBeUndefined();
-    expect(result.data.recipes).toEqual(
-      expect.arrayContaining([
-        { id: CURRY_ID, title: "Alice's Curry" },
-        { id: PANCAKES_ID, title: "Bob's Pancakes" },
-      ]),
+    const { edges, pageInfo } = result.data.recipes;
+    expect(edges).toEqual([
+      { cursor: expect.any(String), node: { id: CURRY_ID, title: "Alice's Curry" } },
+    ]);
+    expect(pageInfo).toEqual({ hasNextPage: true, endCursor: edges[0].cursor });
+  });
+
+  it("returns the page after a cursor", async () => {
+    const query = `query ($after: String) {
+      recipes(first: 1, after: $after) {
+        edges { node { id } }
+        pageInfo { hasNextPage endCursor }
+      }
+    }`;
+    const first = await graphql(query);
+    const second = await graphql(query, { after: first.data.recipes.pageInfo.endCursor });
+
+    expect(second.errors).toBeUndefined();
+    expect(second.data.recipes.edges).toEqual([{ node: { id: PANCAKES_ID } }]);
+    expect(second.data.recipes.pageInfo.hasNextPage).toBe(false);
+  });
+
+  it("pages backwards with last and before", async () => {
+    const query = `query ($before: String) {
+      recipes(last: 1, before: $before) {
+        edges { node { id } }
+        pageInfo { hasPreviousPage startCursor }
+      }
+    }`;
+    const last = await graphql(query);
+    const previous = await graphql(query, { before: last.data.recipes.pageInfo.startCursor });
+
+    expect(last.errors).toBeUndefined();
+    expect(last.data.recipes.edges).toEqual([{ node: { id: PANCAKES_ID } }]);
+    expect(last.data.recipes.pageInfo.hasPreviousPage).toBe(true);
+    expect(previous.data.recipes.edges).toEqual([{ node: { id: CURRY_ID } }]);
+    expect(previous.data.recipes.pageInfo.hasPreviousPage).toBe(false);
+  });
+
+  it.each([
+    ["not base64 JSON", "nope"],
+    ["the wrong shape", Buffer.from(JSON.stringify({ id: CURRY_ID })).toString("base64url")],
+    ["an invalid date", Buffer.from(JSON.stringify(["soon", CURRY_ID])).toString("base64url")],
+    [
+      "an invalid id",
+      Buffer.from(JSON.stringify(["2026-01-01T10:00:00.000Z", "1"])).toString("base64url"),
+    ],
+  ])("rejects a cursor that is %s", async (_, after) => {
+    const result = await graphql(
+      `query ($after: String) { recipes(after: $after) { edges { node { id } } } }`,
+      { after },
     );
+
+    expect(result.errors).toEqual([expect.objectContaining({ message: "Invalid cursor" })]);
   });
 
   it("references the recipe's author as a User entity", async () => {

@@ -7,11 +7,41 @@ const fromDatabaseToRecipe = (row: any): Recipe => ({
   description: row.description,
   ingredients: row.ingredients,
   userId: row.user_id,
-  createdAt: new Date(),
+  createdAt: row.created_at,
 });
 
-const findAll = async (): Promise<Recipe[]> => {
-  const result = await pool.query(`SELECT * FROM "recipe"`);
+export type RecipeKey = Pick<Recipe, "createdAt" | "id">;
+
+// Keyset pagination over (created_at, id). `inverted` reads backwards from `before`, as
+// Relay's `last` needs; rows then come newest first and the caller reverses them.
+const findPage = async ({
+  after,
+  before,
+  limit,
+  inverted,
+}: {
+  after?: RecipeKey;
+  before?: RecipeKey;
+  limit: number;
+  inverted: boolean;
+}): Promise<Recipe[]> => {
+  const conditions: string[] = [];
+  const values: unknown[] = [];
+  if (after) {
+    values.push(after.createdAt, after.id);
+    conditions.push(`(created_at, id) > ($${values.length - 1}, $${values.length})`);
+  }
+  if (before) {
+    values.push(before.createdAt, before.id);
+    conditions.push(`(created_at, id) < ($${values.length - 1}, $${values.length})`);
+  }
+  values.push(limit);
+  const where = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
+  const direction = inverted ? "DESC" : "ASC";
+  const result = await pool.query(
+    `SELECT * FROM "recipe" ${where} ORDER BY created_at ${direction}, id ${direction} LIMIT $${values.length}`,
+    values,
+  );
   return result.rows.map((row) => fromDatabaseToRecipe(row));
 };
 
@@ -45,7 +75,7 @@ const findAllByUserIds = async (userIds: string[]): Promise<Recipe[]> => {
 
 export const recipeRepository = {
   findById,
-  findAll,
+  findPage,
   findAllByUserId,
   findAllByUserIds,
 };

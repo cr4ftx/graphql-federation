@@ -1,22 +1,28 @@
 # GraphQL federation
 
-Create an API gateway that federates at least 2 graphql services.
-Docker compose to orchestrate.
+A sandbox for Apollo Federation 2: two subgraphs, each with its own Postgres database, behind a
+router. Docker Compose runs Postgres and the router; the subgraphs run on the host.
 
-## API gateway
+## Router
 
-Expose a federated gateway using apollo and hive, each of them propose a router and a gateway, try both.
+The Hive router serves the supergraph on `localhost:4000` (`router.config.yaml`). An Apollo
+router config (`router.yaml`) is kept in `docker-compose.yml`, commented out, to compare the two.
+
+Composition is file-based: `pnpm compose` composes both subgraph SDL files into
+`supergraph.graphql`, which the router reads.
 
 ## Services
 
-- `packages/users`: nestjs/apollo graphql app
-- `packages/recipes`: fastify/yoga graphql app (Pothos)
+- `packages/users`: NestJS + Apollo, schema-first (`users.graphql`)
+- `packages/recipes`: Fastify + Yoga, code-first with Pothos (`recipe.graphql` is generated)
+- `packages/e2e`: end-to-end tests through the Hive router
 
 ## Development
 
 ```bash
 pnpm install             # install every package
 pnpm dev                 # compose the supergraph, start Postgres and the router
+pnpm compose             # regenerate recipe.graphql and supergraph.graphql
 pnpm test:integration    # run both subgraphs' integration tests (needs Docker)
 pnpm test:e2e            # query both subgraphs through the Hive router (needs Docker)
 
@@ -41,13 +47,23 @@ New migration: `pnpm migrate create <name> -j sql`.
 - [x] federation field resolver
 - [x] internal reference field resolver
 - [x] add some repositories using node-pg
-- [ ] load test using gatling
-- [ ] implement a dataloader while mesuring performance
-- [ ] cursor based pagination
+- [x] load test using gatling
+- [x] implement a dataloader while mesuring performance
+- [x] cursor based pagination
+
+## Pagination
+
+`Query.recipes` and `Query.users` return Relay connections (`edges { cursor node }`,
+`pageInfo`) and take `first`/`after` or `last`/`before`. Pages are keyset-based on
+`(created_at, id)`, oldest first; the page size defaults to 20 and is capped at 100. Cursors are
+opaque. `User.recipes` and `Query.groups` still return plain lists.
 
 ## Benchmarks
 
-Benchmarks a federated query with and without a dataloader
+`src/simulation.gatling.ts` (`pnpm test:load`) load-tests the federated `users { recipes }`
+query through the router. `DATA_LOADER=true` on the recipes subgraph switches `User.recipes` to
+a batched dataloader. The simulation still queries `users` as a list, so it needs updating for
+the connection.
 
 ## Notes
 
