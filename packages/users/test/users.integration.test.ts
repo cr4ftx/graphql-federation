@@ -141,6 +141,31 @@ describe("users subgraph", () => {
     expect(previous.data.users.pageInfo.hasPreviousPage).toBe(false);
   });
 
+  it.each([
+    ["not base64 JSON", "nope"],
+    ["the wrong shape", Buffer.from(JSON.stringify({ id: ALICE_ID })).toString("base64url")],
+    ["an invalid date", Buffer.from(JSON.stringify(["soon", ALICE_ID])).toString("base64url")],
+    [
+      "an invalid id",
+      Buffer.from(JSON.stringify(["2026-01-01T10:00:00.000Z", "1"])).toString("base64url"),
+    ],
+  ])("rejects a cursor that is %s", async (_, after) => {
+    const result = await graphql(
+      `query ($after: String) { users(after: $after) { edges { node { id } } } }`,
+      { after },
+    );
+
+    expect(result.errors).toEqual([expect.objectContaining({ message: "Invalid cursor" })]);
+  });
+
+  it("rejects a negative page size", async () => {
+    const result = await graphql(`{ users(first: -1) { edges { node { id } } } }`);
+
+    expect(result.errors).toEqual([
+      expect.objectContaining({ message: 'Argument "first" must be a non-negative integer' }),
+    ]);
+  });
+
   it("lists groups, including the seeded one", async () => {
     const result = await graphql(`{ groups { id name } }`);
 

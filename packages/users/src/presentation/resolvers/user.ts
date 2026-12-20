@@ -1,4 +1,5 @@
 import { Args, Parent, Query, ResolveField, Resolver, ResolveReference } from "@nestjs/graphql";
+import { GraphQLError } from "graphql";
 import type { User } from "src/domain/entities/user";
 import { GroupRepository } from "src/domain/repositories/group";
 
@@ -15,9 +16,24 @@ const MAX_PAGE_SIZE = 100;
 const encodeCursor = ({ createdAt, id }: User): string =>
   Buffer.from(JSON.stringify([createdAt.toISOString(), id])).toString("base64url");
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 const decodeCursor = (cursor: string): UserKey => {
-  const [createdAt, id] = JSON.parse(Buffer.from(cursor, "base64url").toString());
-  return { createdAt: new Date(createdAt), id };
+  let key: unknown;
+  try {
+    key = JSON.parse(Buffer.from(cursor, "base64url").toString());
+  } catch {
+    throw new GraphQLError("Invalid cursor");
+  }
+  if (!Array.isArray(key) || typeof key[0] !== "string" || typeof key[1] !== "string") {
+    throw new GraphQLError("Invalid cursor");
+  }
+  const createdAt = new Date(key[0]);
+  // Checked here, or Postgres rejects the value with an error about its own internals.
+  if (Number.isNaN(createdAt.getTime()) || !UUID.test(key[1])) {
+    throw new GraphQLError("Invalid cursor");
+  }
+  return { createdAt, id: key[1] };
 };
 
 @Resolver("User")
@@ -43,6 +59,14 @@ export class UserResolver {
     @Args("last") last: number | null | undefined,
     @Args("before") before: string | null | undefined,
   ): Promise<ConnectionDTO<UserDTO>> {
+    for (const [name, size] of [
+      ["first", first],
+      ["last", last],
+    ] as const) {
+      if (size != null && size < 0) {
+        throw new GraphQLError(`Argument "${name}" must be a non-negative integer`);
+      }
+    }
     const inverted = last != null && first == null;
     const limit = Math.min((inverted ? last : first) ?? DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE);
     const users = await this.userRepository.findPage({
