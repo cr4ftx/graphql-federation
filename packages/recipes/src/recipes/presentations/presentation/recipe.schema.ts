@@ -1,4 +1,7 @@
 import { resolveCursorConnection } from "@pothos/plugin-relay";
+// Not graphql's GraphQLError: under vitest it can load a second copy of graphql (ESM vs CJS),
+// Yoga's instanceof check fails and the message is masked as "Unexpected error.".
+import { createGraphQLError } from "graphql-yoga";
 
 import type { Recipe } from "../domain/recipe.js";
 import { type RecipeKey, recipeRepository } from "../repository/recipe.repository.js";
@@ -8,9 +11,24 @@ import { getRecipeLoader as getRecipeByUserIdLoader } from "./dataloader.context
 const encodeCursor = ({ createdAt, id }: Recipe): string =>
   Buffer.from(JSON.stringify([createdAt.toISOString(), id])).toString("base64url");
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 const decodeCursor = (cursor: string): RecipeKey => {
-  const [createdAt, id] = JSON.parse(Buffer.from(cursor, "base64url").toString());
-  return { createdAt: new Date(createdAt), id };
+  let key: unknown;
+  try {
+    key = JSON.parse(Buffer.from(cursor, "base64url").toString());
+  } catch {
+    throw createGraphQLError("Invalid cursor");
+  }
+  if (!Array.isArray(key) || typeof key[0] !== "string" || typeof key[1] !== "string") {
+    throw createGraphQLError("Invalid cursor");
+  }
+  const createdAt = new Date(key[0]);
+  // Checked here, or Postgres rejects the value and the client gets a masked error.
+  if (Number.isNaN(createdAt.getTime()) || !UUID.test(key[1])) {
+    throw createGraphQLError("Invalid cursor");
+  }
+  return { createdAt, id: key[1] };
 };
 
 const RecipeRef = builder.objectRef<Recipe>("Recipe");
