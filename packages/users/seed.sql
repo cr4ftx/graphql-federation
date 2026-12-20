@@ -8,7 +8,7 @@ SELECT
   'John',
   'Doe'
 FROM
-  generate_series (1, 100) n;
+  generate_series (1, 100000) n;
 
 INSERT INTO
   "group"

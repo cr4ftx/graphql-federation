@@ -43,8 +43,6 @@ export class PostgresUserRepository extends UserRepository {
       `SELECT * FROM "user" ${where} ORDER BY created_at ${direction}, id ${direction} LIMIT $${values.length}`,
       values,
     );
-    const milis = 10 + Math.round(Math.random() * 40);
-    await new Promise((r) => setTimeout(r, milis));
     return result.rows.map(fromDatabaseToUser);
   }
 }

@@ -16,12 +16,13 @@ services:
       - ./postgres-init.sql:/docker-entrypoint-initdb.d/init.sql
 
   hive-router:
-    image: ghcr.io/graphql-hive/router:latest
+    image: ghcr.io/graphql-hive/router:0.6.2
     volumes:
       - ./supergraph.graphql:/app/supergraph.graphql
       - ./router.config.yaml:/app/router.config.yaml
-    ports:
-      - 4000:4000
+    # Host networking (Docker Desktop: Settings > Resources > Network): the bridge's port
+    # forwarding timed out connections under load (~500 req/s).
+    network_mode: host
   #
   # apollo-router:
   #   image: ghcr.io/apollographql/router:v2.8.0

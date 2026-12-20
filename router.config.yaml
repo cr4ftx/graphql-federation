@@ -2,8 +2,17 @@ supergraph:
   source: file
   path: ./supergraph.graphql
 override_subgraph_urls:
-  # The name of the subgraph to override
-  users:
-    url: "http://host.docker.internal:3000/graphql"
-  recipes:
-    url: "http://host.docker.internal:3001/graphql"
+  subgraphs:
+    users:
+      url: "http://127.0.0.1:3000/graphql"
+    recipes:
+      url: "http://127.0.0.1:3001/graphql"
+# Load tests: dedupe is off so concurrent identical queries each reach the subgraphs instead of
+# sharing one response. Requests take milliseconds; 10 s timeouts turn overload into errors
+# quickly instead of a queue that takes minutes to drain.
+traffic_shaping:
+  all:
+    dedupe_enabled: false
+    request_timeout: 10s
+  router:
+    request_timeout: 10s
