@@ -19,6 +19,12 @@ export class PostgresUserRepository extends UserRepository {
     return fromDatabaseToUser(result.rows[0]);
   }
 
+  async findByIds(ids: readonly string[]): Promise<(User | null)[]> {
+    const result = await pool.query(`SELECT * FROM "user" WHERE id = ANY($1::uuid[])`, [ids]);
+    const users = new Map(result.rows.map((row) => [row.id, fromDatabaseToUser(row)]));
+    return ids.map((id) => users.get(id) ?? null);
+  }
+
   async findPage({ after, before, limit, inverted }: UserPage): Promise<User[]> {
     const conditions: string[] = [];
     const values: unknown[] = [];

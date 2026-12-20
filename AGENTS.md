@@ -5,6 +5,7 @@ A sandbox for Apollo Federation 2: two subgraphs behind a Hive router, each with
 ## Subgraphs
 
 - **`packages/users`** (NestJS + Apollo): schema-first. `users.graphql` is the source of truth; resolvers implement it.
+  - `DATA_LOADER=true` batches the `User` references of one `_entities` call into one query. The loader is keyed on the per-request GraphQL context; `resolveReference` needs `@Parent()` on the reference once another parameter has a decorator.
 - **`packages/recipes`** (Fastify + Yoga): code-first with Pothos. The schema lives in `src/recipes/presentations/presentation/*.ts`. `recipe.graphql` is **generated**: change the Pothos code, then run `pnpm print-schema`. `test/schema.test.ts` goes red when the committed file drifts.
   - The builder sets `defaultFieldNullability: false`, so fields are non-null unless marked `nullable: true`. That keeps the SDL matching the old contract.
   - `DATA_LOADER=true` batches cursorless `User.recipes` pages (`first` or `last` alone) into one query per request; pages with `after`/`before` stay per-user, since a cursor belongs to one user. The unbatched path stays on purpose for benchmarking.

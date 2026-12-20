@@ -6,7 +6,7 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testconta
 import { runner } from "node-pg-migrate";
 import { Client } from "pg";
 import request from "supertest";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 const ALICE_ID = "00000000-0000-0000-0000-00000000a11c";
 const BOB_ID = "00000000-0000-0000-0000-000000000b0b";
@@ -62,6 +62,11 @@ beforeAll(async () => {
   app = moduleFixture.createNestApplication();
   await app.init();
 }, 120_000);
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
 
 afterAll(async () => {
   await app?.close();
@@ -188,4 +193,42 @@ describe("users subgraph", () => {
       { id: ALICE_ID, firstName: "Alice", lastName: "Liddell" },
     ]);
   });
+});
+
+const UNKNOWN_ID = "00000000-0000-0000-0000-000000000000";
+
+const resolveUsers = (ids: string[]) =>
+  graphql(
+    `query ($representations: [_Any!]!) {
+      _entities(representations: $representations) {
+        ... on User { id firstName }
+      }
+    }`,
+    { representations: ids.map((id) => ({ __typename: "User", id })) },
+  );
+
+describe.each(["false", "true"])("User references (DATA_LOADER=%s)", (dataLoader) => {
+  it("resolves each reference in order, null for an unknown id", async () => {
+    vi.stubEnv("DATA_LOADER", dataLoader);
+
+    const result = await resolveUsers([BOB_ID, UNKNOWN_ID, ALICE_ID]);
+
+    expect(result.errors).toBeUndefined();
+    expect(result.data._entities).toEqual([
+      { id: BOB_ID, firstName: "Bob" },
+      null,
+      { id: ALICE_ID, firstName: "Alice" },
+    ]);
+  });
+});
+
+it("resolves every reference of an _entities call in one query with DATA_LOADER=true", async () => {
+  vi.stubEnv("DATA_LOADER", "true");
+  const { pool } = await import("../src/infrastructure/repositories/database.js");
+  const query = vi.spyOn(pool, "query");
+
+  const result = await resolveUsers([ALICE_ID, BOB_ID]);
+
+  expect(result.errors).toBeUndefined();
+  expect(query).toHaveBeenCalledTimes(1);
 });

@@ -14,4 +14,6 @@ export type UserPage = {
 export abstract class UserRepository {
   abstract findPage(page: UserPage): Promise<User[]>;
   abstract findById(id: string): Promise<User | null>;
+  // One entry per id, in the same order, null where no user has that id.
+  abstract findByIds(ids: readonly string[]): Promise<(User | null)[]>;
 }
