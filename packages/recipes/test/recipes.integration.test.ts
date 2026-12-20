@@ -125,6 +125,23 @@ describe("recipes subgraph", () => {
     expect(second.data.recipes.pageInfo.hasNextPage).toBe(false);
   });
 
+  it("pages backwards with last and before", async () => {
+    const query = `query ($before: String) {
+      recipes(last: 1, before: $before) {
+        edges { node { id } }
+        pageInfo { hasPreviousPage startCursor }
+      }
+    }`;
+    const last = await graphql(query);
+    const previous = await graphql(query, { before: last.data.recipes.pageInfo.startCursor });
+
+    expect(last.errors).toBeUndefined();
+    expect(last.data.recipes.edges).toEqual([{ node: { id: PANCAKES_ID } }]);
+    expect(last.data.recipes.pageInfo.hasPreviousPage).toBe(true);
+    expect(previous.data.recipes.edges).toEqual([{ node: { id: CURRY_ID } }]);
+    expect(previous.data.recipes.pageInfo.hasPreviousPage).toBe(false);
+  });
+
   it("references the recipe's author as a User entity", async () => {
     const result = await graphql(
       `query ($id: String!) {

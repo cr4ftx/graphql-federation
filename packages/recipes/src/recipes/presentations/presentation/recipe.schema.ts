@@ -71,8 +71,13 @@ builder.queryType({
         resolve: (_, args) =>
           resolveCursorConnection<Promise<Recipe[]>>(
             { args, toCursor: encodeCursor },
-            ({ after, limit }) =>
-              recipeRepository.findPage({ limit, ...(after && { after: decodeCursor(after) }) }),
+            ({ after, before, limit, inverted }) =>
+              recipeRepository.findPage({
+                limit,
+                inverted,
+                ...(after && { after: decodeCursor(after) }),
+                ...(before && { before: decodeCursor(before) }),
+              }),
           ),
       },
       { name: "RecipeConnection" },
