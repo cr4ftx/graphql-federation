@@ -55,7 +55,9 @@ beforeAll(async () => {
   primary = spawn("node", ["dist/cluster.js"], {
     cwd: PACKAGE_DIR,
     env: { ...process.env, PORT: String(port), WORKERS: "2" },
-    stdio: "ignore",
+    // stderr inherited so a worker that fails to boot says why instead of timing out silently.
+    stdio: ["ignore", "ignore", "inherit"],
+    detached: true,
   });
   await waitFor(
     () =>
@@ -68,7 +70,8 @@ beforeAll(async () => {
 }, 90_000);
 
 afterAll(() => {
-  primary?.kill();
+  // Kill the whole group: a worker outliving the primary hits EPIPE writing to the dead IPC channel.
+  if (primary?.pid) process.kill(-primary.pid);
 });
 
 it("serves GraphQL on PORT from WORKERS worker processes, replacing any that die", async () => {
