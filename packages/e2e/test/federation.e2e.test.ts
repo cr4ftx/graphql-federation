@@ -51,21 +51,21 @@ describe("federation through the router", () => {
 
   it("resolves a user's recipes from the recipes subgraph", async () => {
     const result = await federation.graphql(
-      `{ users { edges { node { firstName recipes { title } } } } }`,
+      `{ users { edges { node { firstName recipes { edges { node { title } } } } } } }`,
     );
 
     expect(result.errors).toBeUndefined();
     expect(result.data.users.edges).toEqual([
-      { node: { firstName: "Alice", recipes: [{ title: "Curry" }] } },
-      { node: { firstName: "Bob", recipes: [{ title: "Pancakes" }] } },
-      { node: { firstName: "Carol", recipes: [] } },
+      { node: { firstName: "Alice", recipes: { edges: [{ node: { title: "Curry" } }] } } },
+      { node: { firstName: "Bob", recipes: { edges: [{ node: { title: "Pancakes" } }] } } },
+      { node: { firstName: "Carol", recipes: { edges: [] } } },
     ]);
   });
 
   it("pages users and resolves each page's recipes", async () => {
     const query = `query ($after: String) {
       users(first: 2, after: $after) {
-        edges { node { firstName recipes { title } } }
+        edges { node { firstName recipes(first: 10) { edges { node { title } } } } }
         pageInfo { hasNextPage endCursor }
       }
     }`;
@@ -77,19 +77,21 @@ describe("federation through the router", () => {
 
     expect(first.errors).toBeUndefined();
     expect(first.data.users.edges).toEqual([
-      { node: { firstName: "Alice", recipes: [{ title: "Curry" }] } },
-      { node: { firstName: "Bob", recipes: [{ title: "Pancakes" }] } },
+      { node: { firstName: "Alice", recipes: { edges: [{ node: { title: "Curry" } }] } } },
+      { node: { firstName: "Bob", recipes: { edges: [{ node: { title: "Pancakes" } }] } } },
     ]);
     expect(first.data.users.pageInfo.hasNextPage).toBe(true);
     expect(second.errors).toBeUndefined();
-    expect(second.data.users.edges).toEqual([{ node: { firstName: "Carol", recipes: [] } }]);
+    expect(second.data.users.edges).toEqual([
+      { node: { firstName: "Carol", recipes: { edges: [] } } },
+    ]);
     expect(second.data.users.pageInfo.hasNextPage).toBe(false);
   });
 
   it("crosses subgraph boundaries more than once in a single query", async () => {
     const result = await federation.graphql(
       `query ($id: String!) {
-        recipe(id: $id) { title user { firstName recipes { id user { lastName } } } }
+        recipe(id: $id) { title user { firstName recipes { edges { node { id user { lastName } } } } } }
       }`,
       { id: CURRY_ID },
     );
@@ -97,7 +99,10 @@ describe("federation through the router", () => {
     expect(result.errors).toBeUndefined();
     expect(result.data.recipe).toEqual({
       title: "Curry",
-      user: { firstName: "Alice", recipes: [{ id: CURRY_ID, user: { lastName: "Liddell" } }] },
+      user: {
+        firstName: "Alice",
+        recipes: { edges: [{ node: { id: CURRY_ID, user: { lastName: "Liddell" } } }] },
+      },
     });
   });
 
