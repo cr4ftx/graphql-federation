@@ -4,9 +4,9 @@ import type { User } from "src/domain/entities/user";
 import { GroupRepository } from "src/domain/repositories/group";
 
 import { type UserKey, UserRepository } from "../../domain/repositories/user";
-import type { ConnectionDTO } from "../dto/connection";
 import { GroupDTO } from "../dto/group";
 import { UserDTO } from "../dto/user";
+import type { UserConnectionDTO } from "../dto/user-connection";
 import { mapGroupToDTO } from "../mappers/group";
 import { mapUserToDTO } from "../mappers/user";
 
@@ -58,7 +58,7 @@ export class UserResolver {
     @Args("after") after: string | null | undefined,
     @Args("last") last: number | null | undefined,
     @Args("before") before: string | null | undefined,
-  ): Promise<ConnectionDTO<UserDTO>> {
+  ): Promise<UserConnectionDTO> {
     for (const [name, size] of [
       ["first", first],
       ["last", last],

@@ -1,5 +1,7 @@
-export type ConnectionDTO<Node> = {
-  edges: { cursor: string; node: Node }[];
+import type { UserDTO } from "./user";
+
+export type UserConnectionDTO = {
+  edges: { cursor: string; node: UserDTO }[];
   pageInfo: {
     hasNextPage: boolean;
     hasPreviousPage: boolean;
