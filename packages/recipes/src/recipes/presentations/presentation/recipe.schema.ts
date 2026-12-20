@@ -6,6 +6,7 @@ import { createGraphQLError } from "graphql-yoga";
 import type { Recipe } from "../domain/recipe.js";
 import { type RecipeKey, recipeRepository } from "../repository/recipe.repository.js";
 import { builder } from "./builder.js";
+import { getFirstPageLoader } from "./dataloader.context.js";
 
 const encodeCursor = ({ createdAt, id }: Recipe): string =>
   Buffer.from(JSON.stringify([createdAt.toISOString(), id])).toString("base64url");
@@ -49,13 +50,18 @@ const UserRef = builder.externalRef("User", builder.selection<{ id: string }>("i
         resolve: (user, args) =>
           resolveCursorConnection<Promise<Recipe[]>>(
             { args, toCursor: encodeCursor },
-            ({ after, before, limit, inverted }) =>
-              recipeRepository.findPageByUserId(user.id, {
+            ({ after, before, limit, inverted }) => {
+              // A cursor belongs to one user, so only cursorless first pages are batched.
+              if (process.env.DATA_LOADER === "true" && !after && !before) {
+                return getFirstPageLoader({ limit, inverted }).load(user.id);
+              }
+              return recipeRepository.findPageByUserId(user.id, {
                 limit,
                 inverted,
                 ...(after && { after: decodeCursor(after) }),
                 ...(before && { before: decodeCursor(before) }),
-              }),
+              });
+            },
           ),
       },
       RecipeConnectionRef,

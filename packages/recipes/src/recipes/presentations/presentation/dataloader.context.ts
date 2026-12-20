@@ -5,17 +5,18 @@ import DataLoader from "dataloader";
 import type { Recipe } from "../domain/recipe.js";
 import { recipeRepository } from "../repository/recipe.repository.js";
 
+type FirstPage = { limit: number; inverted: boolean };
+
 interface DataLoaderContext {
-  recipeByUserIdLoader: DataLoader<string, Recipe[]>;
+  // One loader per page shape: DataLoader only batches keys given to the same loader, and one
+  // query takes one limit and direction.
+  firstPageLoaders: Map<string, DataLoader<string, Recipe[]>>;
 }
 
 const asyncLocalStorage = new AsyncLocalStorage<DataLoaderContext>();
 
 const createDataLoaderContext = (): DataLoaderContext => ({
-  recipeByUserIdLoader: new DataLoader(async (keys) => {
-    const recipes = await recipeRepository.findAllByUserIds([...keys]);
-    return keys.map((userId) => recipes.filter((recipe) => recipe.userId === userId));
-  }),
+  firstPageLoaders: new Map(),
 });
 
 export const getDataLoaderContext = (): DataLoaderContext => {
@@ -33,6 +34,16 @@ export const runWithDataLoaderContext = <T>(fn: () => T): T => {
   return asyncLocalStorage.run(context, fn);
 };
 
-export const getRecipeLoader = (): DataLoader<string, Recipe[]> => {
-  return getDataLoaderContext().recipeByUserIdLoader;
+export const getFirstPageLoader = (page: FirstPage): DataLoader<string, Recipe[]> => {
+  const loaders = getDataLoaderContext().firstPageLoaders;
+  const key = `${page.limit}:${page.inverted}`;
+  let loader = loaders.get(key);
+  if (!loader) {
+    loader = new DataLoader(async (userIds) => {
+      const recipes = await recipeRepository.findFirstPagesByUserIds(userIds, page);
+      return userIds.map((userId) => recipes.filter((recipe) => recipe.userId === userId));
+    });
+    loaders.set(key, loader);
+  }
+  return loader;
 };

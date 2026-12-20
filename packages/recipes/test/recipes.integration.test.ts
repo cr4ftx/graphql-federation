@@ -246,4 +246,19 @@ describe("recipes subgraph", () => {
       expect(pageInfo).toMatchObject({ hasNextPage: false, hasPreviousPage: true });
     });
   });
+
+  it("loads every user's first page in one query with DATA_LOADER=true", async () => {
+    vi.stubEnv("DATA_LOADER", "true");
+    const { pool } = await import("../src/recipes/presentations/repository/database.js");
+    const query = vi.spyOn(pool, "query");
+
+    try {
+      const result = await userRecipes([ALICE_ID, BOB_ID], "first: 1");
+
+      expect(result.errors).toBeUndefined();
+      expect(query).toHaveBeenCalledTimes(1);
+    } finally {
+      query.mockRestore();
+    }
+  });
 });

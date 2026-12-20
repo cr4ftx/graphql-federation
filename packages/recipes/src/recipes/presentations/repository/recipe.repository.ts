@@ -74,14 +74,22 @@ const findPageByUserId = async (
   return result.rows.map((row) => fromDatabaseToRecipe(row));
 };
 
-const findAllByUserIds = async (userIds: string[]): Promise<Recipe[]> => {
-  if (userIds.length === 0) {
-    return [];
-  }
-  const placeholders = userIds.map((_, index) => `$${index + 1}`).join(",");
+// The first page of each user's recipes in one query. ROW_NUMBER rather than a LATERAL join:
+// with no index on user_id, LATERAL would scan the table once per user, this scans it once.
+const findFirstPagesByUserIds = async (
+  userIds: readonly string[],
+  { limit, inverted }: Pick<PageArgs, "limit" | "inverted">,
+): Promise<Recipe[]> => {
+  const direction = inverted ? "DESC" : "ASC";
   const result = await pool.query(
-    `SELECT * FROM "recipe", pg_sleep(0.1 + random() * 0.4) where user_id IN (${placeholders})`,
-    userIds,
+    `SELECT * FROM (
+      SELECT recipe.*, ROW_NUMBER() OVER (
+        PARTITION BY user_id ORDER BY created_at ${direction}, id ${direction}
+      ) AS rank
+      FROM "recipe", pg_sleep(0.1 + random() * 0.4)
+      WHERE user_id = ANY($1::uuid[])
+    ) ranked WHERE rank <= $2 ORDER BY user_id, rank`,
+    [userIds, limit],
   );
   return result.rows.map((row) => fromDatabaseToRecipe(row));
 };
@@ -90,5 +98,5 @@ export const recipeRepository = {
   findById,
   findPage,
   findPageByUserId,
-  findAllByUserIds,
+  findFirstPagesByUserIds,
 };
