@@ -58,15 +58,14 @@ New migration: `pnpm migrate create <name> -j sql`.
 keyset-based on `(created_at, id)`, oldest first; the page size defaults to 20 and is capped at 100. Cursors are opaque. `Query.groups` still returns a plain list.
 
 With `DATA_LOADER=true`, a cursorless page of `User.recipes` (`first` or `last` alone) for every
-user in a request comes from one query (`ROW_NUMBER() OVER (PARTITION BY user_id …)`). A page with `after`/`before` takes the
-per-user query instead, since a cursor belongs to one user. On the users subgraph, the same flag
-resolves every `User` reference of an `_entities` call with one query instead of one per reference.
+user in a request comes from one query (a `LATERAL` join on the `(user_id, created_at, id)` index). A page with `after`/`before` takes the
+per-user query instead, since a cursor belongs to one user.
 
 ## Benchmarks
 
-`src/simulation.gatling.ts` (`pnpm test:load`) load-tests the federated `users { recipes }`
-query through the router. `DATA_LOADER=true` on the recipes subgraph switches `User.recipes` to
-a batched dataloader.
+`src/simulation.gatling.ts` (`pnpm test:load`) load-tests a weighted mix of queries through the
+router; `simulation.md` has the plan and the results. `DATA_LOADER=true` on the recipes subgraph
+switches `User.recipes` to a batched dataloader.
 
 ## Notes
 

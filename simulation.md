@@ -34,8 +34,8 @@ What each scenario costs the subgraphs:
 - **Browse recipes**, per page: `recipes` reads a keyset page of `Query.recipes`; the router
   resolves 20 `Recipe.user` references through one `_entities` call to `users`.
 - **Users with recipes**: `users` reads one keyset page of 100; `recipes` resolves 100 users,
-  either 100 index scans (no dataloader) or one `ROW_NUMBER()` query that reads every recipe of
-  those users (~7,500 rows) before keeping 20 each (dataloader).
+  either 100 index scans in 100 queries (no dataloader) or one `LATERAL` query doing the same
+  100 index scans, 20 rows each (dataloader).
 
 ## Definition of the limit
 
@@ -122,8 +122,8 @@ capacity and its percentiles.
 
 Questions the matrix should answer:
 
-- Does the dataloader matter, and by how much? Its batch query reads
-  ~7,500 rows to return 2,000; the unbatched path does 100 index scans and 100 round trips.
+- Does the dataloader matter, and by how much? It turns 100 queries and 100 round trips into
+  one.
 - Does pool size still matter once queries take milliseconds, or does CPU take over at pool 1?
 - Which process saturates first: `recipes` (serialising recipes), the router (merging), `users`
   (resolving `Recipe.user` references), or Postgres?
@@ -146,9 +146,16 @@ last sustained step; "ceiling" is the throughput the system levelled off at once
 | B   | false       | 10   | 350 (ceiling ~355)     | all at once, at 460 | recipes CPU (one core, ~100 %)               | `jssimulation-20261220160955682`, `jssimulation-20261220161333097` |
 | C   | true        | 1    | 290 (ceiling ~340)     | all at once, at 350 | the one recipes connection (batch query)     | `jssimulation-20261220161104289`                                   |
 | D   | true        | 10   | 350–390 (ceiling ~390) | all at once, at 460 | recipes CPU (one core, ~100 %)               | `jssimulation-20261220161213179`, `jssimulation-20261220161501904` |
+| C'  | true        | 1    | 350 (ceiling ~370)     | all at once, at 460 | recipes CPU (one core, ~100 %)               | `jssimulation-20261220173642395`, `jssimulation-20261220173904181` |
+| D'  | true        | 10   | 350 (ceiling ~400)     | all at once, at 460 | recipes CPU (one core, ~100 %)               | `jssimulation-20261220173750883`, `jssimulation-20261220174030308` |
 
-No errors in any run (124,800 requests). Past capacity every scenario degrades together: they
-queue on the same saturated resource. At the B and D ceilings the router sat at 67–74 % of a
+A–D ran the dataloader's batch as a `ROW_NUMBER()` window over every recipe of the batch's users
+(~7,500 rows, 12.7 ms, parallel workers) to keep 20 each. C' and D' rerun C and D after switching
+it to a `LATERAL` join on the index (2,000 rows, 0.85 ms).
+
+No errors up to capacity in any run. The only errors were C's high ramp past its ceiling: 1,520
+requests hit Gatling's 15 s timeout while queued. Past capacity every scenario degrades together:
+they queue on the same saturated resource. At the B and D ceilings the router sat at 67–74 % of a
 core, `users` at 33–36 %, Postgres at 94–130 % of the machine's 24 cores.
 
 Percentiles at capacity, per request. Read from the report's per-second series over the step:
@@ -172,18 +179,65 @@ p50 and p95 are the median of the per-second values, p99 the worst second.
 | D   | 350  | Recipes page 1     | 11 ms | 32 ms  | 64 ms  | 0      |
 | D   | 350  | Recipes page 2     | 6 ms  | 32 ms  | 63 ms  | 0      |
 | D   | 350  | Users with recipes | 44 ms | 95 ms  | 115 ms | 0      |
+| C'  | 350  | User with recipes  | 14 ms | 29 ms  | 44 ms  | 0      |
+| C'  | 350  | Recipes page 1     | 14 ms | 38 ms  | 75 ms  | 0      |
+| C'  | 350  | Recipes page 2     | 19 ms | 35 ms  | 70 ms  | 0      |
+| C'  | 350  | Users with recipes | 43 ms | 89 ms  | 106 ms | 0      |
+| D'  | 350  | User with recipes  | 8 ms  | 21 ms  | 41 ms  | 0      |
+| D'  | 350  | Recipes page 1     | 11 ms | 26 ms  | 65 ms  | 0      |
+| D'  | 350  | Recipes page 2     | 7 ms  | 27 ms  | 64 ms  | 0      |
+| D'  | 350  | Users with recipes | 40 ms | 88 ms  | 107 ms | 0      |
 
 Findings:
 
 - **Pool size matters most at pool 1**: one connection serialises every query. Without the
   dataloader the mix averages ~11 queries per request (100 for "Users with recipes"), so A
   caps at ~210 req/s ≈ 2,300 queries/s, ~0.4 ms per round trip. Pool 10 lifts it to ~355.
-- **The dataloader helps on one connection** (C ~340 vs A ~210) and a little at pool 10 (D ~390
-  vs B ~355, with lower latency throughout), despite reading ~7,500 rows per batch.
+- **The dataloader helps on one connection** (C' ~370 vs A ~210) and a little at pool 10 (D'
+  ~400 vs B ~355, with lower latency throughout).
+- **`LATERAL` over `ROW_NUMBER()`** for the batch: Postgres CPU over the 50 → 350 ramp fell from
+  ~70 % to ~42 %, and one connection is no longer a limit (C' ~370 vs C ~340, now bound by
+  `recipes` CPU like D'). Pool 10 barely moves (D' ~400 vs D ~390): CPU was already the limit.
 - **With pool 10 the `recipes` process saturates its single core** (Node's event loop). Nothing
   else is near its limit, so the next step up is more `recipes` processes, not a bigger pool.
 - All p95s stayed far below target up to capacity; past it, latency jumps to seconds within one
   step, so the targets don't change any capacity figure.
+
+## Scaling out
+
+Run 2026-12-20 through `src/cluster.ts`: `recipes` with `WORKERS` = 1, 2, 4 and `DB_POOL_MAX=10`
+per worker; `users` with 2 workers, pool 10 each. Dataloader configs use the `LATERAL` batch.
+Ramp 100 → 1,300 req/s total in steps of 200 (`startRate=100 rateStep=200 steps=6
+stepSeconds=10`), 60 s each.
+
+| #   | DATA_LOADER | recipes workers | Sustained (req/s) | Ceiling (req/s) | Report                           |
+| --- | ----------- | --------------- | ----------------- | --------------- | -------------------------------- |
+| B1  | false       | 1               | 300               | ~330            | `jssimulation-20261220184636847` |
+| D1  | true        | 1               | 300               | ~380            | `jssimulation-20261220184845155` |
+| B2  | false       | 2               | 500               | ~500            | `jssimulation-20261220185010867` |
+| D2  | true        | 2               | 500               | ~500            | `jssimulation-20261220185134739` |
+| B4  | false       | 4               | 500               | ~500            | `jssimulation-20261220185258200` |
+| D4  | true        | 4               | 500               | ~500            | `jssimulation-20261220185421197` |
+
+p95 at the sustained step, "User with recipes" / "Users with recipes": B1 35 / 105 ms, D1 21 / 91,
+B2 50 / 105, D2 36 / 107, B4 29 / 103, D4 27 / 89. No errors up to the sustained step.
+
+Findings:
+
+- **A second worker lifts the ceiling from ~330–380 to ~500 req/s; a fourth adds nothing**, with
+  or without the dataloader. With one worker `recipes` is the limit, as before.
+- **At ~500 req/s nothing measured is saturated.** A constant 600 req/s on D4 (report
+  `jssimulation-20261220185604863`) ran fine for ~20 s, then latency jumped to 2–3 s while the
+  machine was 56 % idle: `recipes` workers at 67–76 % of a core each, `users` workers under
+  50 %, the router ~110 %, Postgres ~120 %. Kernel time was high (14 % system, 6 % softirq), so
+  the suspects are the network path rather than CPU: the router container reaches the
+  subgraphs through Docker Desktop's `host.docker.internal` forwarding, or a connection limit
+  in the router or the pools. Not identified yet.
+- **The dataloader makes no difference at the ~500 ceiling**, because that ceiling isn't in
+  `recipes` or Postgres. Below it, D keeps lower latency than B at every worker count.
+- **Past capacity, throughput collapses.** Once queued requests wait more than 10 s, the
+  router's subgraph timeout (`SUBGRAPH_REQUEST_TIMEOUT`) fails them after `recipes` has already
+  done the work, and successful responses drop towards zero instead of holding at the ceiling.
 
 ## Later
 
