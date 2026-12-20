@@ -234,5 +234,16 @@ describe("recipes subgraph", () => {
       ]);
       expect(bob.recipes.pageInfo.hasNextPage).toBe(false);
     });
+
+    it("returns the page after a user's cursor", async () => {
+      const first = await userRecipes([ALICE_ID], "first: 1");
+      const cursor = first.data._entities[0].recipes.pageInfo.endCursor;
+      const result = await userRecipes([ALICE_ID], `first: 1, after: "${cursor}"`);
+
+      expect(result.errors).toBeUndefined();
+      const { edges, pageInfo } = result.data._entities[0].recipes;
+      expect(edges).toEqual([{ cursor: expect.any(String), node: { id: SALAD_ID } }]);
+      expect(pageInfo).toMatchObject({ hasNextPage: false, hasPreviousPage: true });
+    });
   });
 });
