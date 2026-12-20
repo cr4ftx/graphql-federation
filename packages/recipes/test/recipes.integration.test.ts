@@ -10,6 +10,8 @@ const ALICE_ID = "00000000-0000-0000-0000-00000000a11c";
 const BOB_ID = "00000000-0000-0000-0000-000000000b0b";
 const CURRY_ID = "00000000-0000-0000-0000-0000000c0001";
 const PANCAKES_ID = "00000000-0000-0000-0000-0000000c0002";
+const CURRY_CREATED_AT = "2026-01-01T10:00:00.000Z";
+const PANCAKES_CREATED_AT = "2026-01-02T08:30:00.000Z";
 
 let container: StartedPostgreSqlContainer;
 let app: FastifyInstance;
@@ -36,12 +38,12 @@ beforeAll(async () => {
   const client = new pg.Client({ connectionString: container.getConnectionUri() });
   await client.connect();
   await client.query(
-    `INSERT INTO "recipe" (id, title, description, user_id, ingredients) VALUES ($1, $2, $3, $4, $5)`,
-    [CURRY_ID, "Alice's Curry", "Spicy", ALICE_ID, ["Chicken", "Curry Powder"]],
+    `INSERT INTO "recipe" (id, title, description, user_id, ingredients, created_at) VALUES ($1, $2, $3, $4, $5, $6)`,
+    [CURRY_ID, "Alice's Curry", "Spicy", ALICE_ID, ["Chicken", "Curry Powder"], CURRY_CREATED_AT],
   );
   await client.query(
-    `INSERT INTO "recipe" (id, title, description, user_id, ingredients) VALUES ($1, $2, $3, $4, $5)`,
-    [PANCAKES_ID, "Bob's Pancakes", null, BOB_ID, ["Flour", "Eggs"]],
+    `INSERT INTO "recipe" (id, title, description, user_id, ingredients, created_at) VALUES ($1, $2, $3, $4, $5, $6)`,
+    [PANCAKES_ID, "Bob's Pancakes", null, BOB_ID, ["Flour", "Eggs"], PANCAKES_CREATED_AT],
   );
   await client.end();
 
@@ -88,7 +90,7 @@ describe("recipes subgraph", () => {
       description: "Spicy",
       ingredients: ["Chicken", "Curry Powder"],
       userId: ALICE_ID,
-      creationDate: expect.any(String),
+      creationDate: CURRY_CREATED_AT,
     });
   });
 

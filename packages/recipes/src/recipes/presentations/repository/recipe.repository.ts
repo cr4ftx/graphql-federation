@@ -7,7 +7,7 @@ const fromDatabaseToRecipe = (row: any): Recipe => ({
   description: row.description,
   ingredients: row.ingredients,
   userId: row.user_id,
-  createdAt: new Date(),
+  createdAt: row.created_at,
 });
 
 const findAll = async (): Promise<Recipe[]> => {
