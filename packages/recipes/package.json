@@ -10,6 +10,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "start": "node --import tsx src/cluster.ts",
     "dev": "tsx watch --clear-screen=false src/main.ts | pino-pretty",
     "migrate": "DATABASE_URL=${DATABASE_URL:-postgres://postgres:postgres@localhost:5432/recipes} node-pg-migrate",
     "seed": "DATABASE_URL=${DATABASE_URL:-postgres://postgres:postgres@localhost:5432/recipes} node seed.mjs",

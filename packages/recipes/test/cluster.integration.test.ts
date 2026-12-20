@@ -1,0 +1,82 @@
+import { type ChildProcess, execFileSync, spawn } from "child_process";
+import { createServer } from "net";
+import path from "path";
+
+import { afterAll, beforeAll, expect, it } from "vitest";
+
+const PACKAGE_DIR = path.resolve(import.meta.dirname, "..");
+
+let primary: ChildProcess;
+let port: number;
+
+const freePort = () =>
+  new Promise<number>((resolve, reject) => {
+    const server = createServer();
+    server.on("error", reject);
+    server.listen(0, () => {
+      const { port } = server.address() as { port: number };
+      server.close(() => resolve(port));
+    });
+  });
+
+const workerPids = () => {
+  try {
+    return execFileSync("pgrep", ["-P", String(primary.pid)], { encoding: "utf8" })
+      .trim()
+      .split("\n")
+      .map(Number);
+  } catch {
+    // pgrep exits 1 when nothing matches.
+    return [];
+  }
+};
+
+const waitFor = async (check: () => boolean | Promise<boolean>, timeoutMs = 15_000) => {
+  const deadline = Date.now() + timeoutMs;
+  while (!(await check())) {
+    if (Date.now() > deadline) throw new Error(`condition not met in ${timeoutMs}ms`);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+};
+
+const typename = async () => {
+  const response = await fetch(`http://localhost:${port}/graphql`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ query: "{ __typename }" }),
+  });
+  return response.json();
+};
+
+beforeAll(async () => {
+  port = await freePort();
+  // The same command as `pnpm start`, spawned directly so primary.pid is the cluster primary.
+  primary = spawn("node", ["--import", "tsx", "src/cluster.ts"], {
+    cwd: PACKAGE_DIR,
+    env: { ...process.env, PORT: String(port), WORKERS: "2" },
+    stdio: "ignore",
+  });
+  await waitFor(
+    () =>
+      typename().then(
+        () => true,
+        () => false,
+      ),
+    30_000,
+  );
+}, 40_000);
+
+afterAll(() => {
+  primary?.kill();
+});
+
+it("serves GraphQL on PORT from WORKERS worker processes, replacing any that die", async () => {
+  expect(await typename()).toEqual({ data: { __typename: "Query" } });
+  expect(workerPids()).toHaveLength(2);
+
+  const [victim] = workerPids();
+  process.kill(victim!);
+  await waitFor(() => !workerPids().includes(victim!) && workerPids().length === 2);
+
+  expect(await typename()).toEqual({ data: { __typename: "Query" } });
+});
