@@ -21,7 +21,10 @@ const freePort = () =>
 
 const workerPids = () => {
   try {
-    return execFileSync("pgrep", ["-P", String(primary.pid)], { encoding: "utf8" })
+    // Match on the command line: on a transform-cache miss, tsx gives the primary an esbuild child too.
+    return execFileSync("pgrep", ["-P", String(primary.pid), "-f", "cluster\\.[jt]s$"], {
+      encoding: "utf8",
+    })
       .trim()
       .split("\n")
       .map(Number);
@@ -73,13 +76,16 @@ afterAll(() => {
   if (primary?.pid) process.kill(-primary.pid);
 });
 
-it("serves GraphQL on PORT from WORKERS worker processes, replacing any that die", async () => {
+it("serves GraphQL on PORT from WORKERS worker processes, without replacing one that dies", async () => {
   expect(await typename()).toEqual({ data: { __typename: "Query" } });
   expect(workerPids()).toHaveLength(2);
 
-  const [victim] = workerPids();
+  const [victim, survivor] = workerPids();
   process.kill(victim!);
-  await waitFor(() => !workerPids().includes(victim!) && workerPids().length === 2);
+  await waitFor(() => !workerPids().includes(victim!));
+  // A re-fork would be immediate; give it time to show up if it were there.
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  expect(workerPids()).toEqual([survivor]);
 
   expect(await typename()).toEqual({ data: { __typename: "Query" } });
 });

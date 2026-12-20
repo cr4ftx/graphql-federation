@@ -11,7 +11,7 @@ A sandbox for Apollo Federation 2: two subgraphs behind a Hive router, each with
 
 ## Scaling
 
-Each subgraph's `src/cluster.ts` (`pnpm start`) forks `WORKERS` processes (default: CPU count) that share its port through `node:cluster`, so the router keeps one URL per subgraph. A worker that exits is re-forked. recipes runs under `node --import tsx` with no build step: forked workers inherit the loader through `execArgv`. Each worker has its own `max: 1` pool, so Postgres connections scale with `WORKERS`.
+Each subgraph's `src/cluster.ts` (`pnpm start`) forks `WORKERS` processes (default: CPU count) that share its port through `node:cluster`, so the router keeps one URL per subgraph. A worker that dies stays dead, so a load test shows the crash instead of a silent respawn. recipes runs under `node --import tsx` with no build step: forked workers inherit the loader through `execArgv`. Each worker has its own `max: 1` pool, so Postgres connections scale with `WORKERS`.
 
 ## Composition
 
