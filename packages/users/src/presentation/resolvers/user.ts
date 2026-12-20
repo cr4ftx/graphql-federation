@@ -1,11 +1,19 @@
 import { Args, Parent, Query, ResolveField, Resolver, ResolveReference } from "@nestjs/graphql";
+import type { User } from "src/domain/entities/user";
 import { GroupRepository } from "src/domain/repositories/group";
 
 import { UserRepository } from "../../domain/repositories/user";
+import type { ConnectionDTO } from "../dto/connection";
 import { GroupDTO } from "../dto/group";
 import { UserDTO } from "../dto/user";
 import { mapGroupToDTO } from "../mappers/group";
 import { mapUserToDTO } from "../mappers/user";
+
+const DEFAULT_PAGE_SIZE = 20;
+const MAX_PAGE_SIZE = 100;
+
+const encodeCursor = ({ createdAt, id }: User): string =>
+  Buffer.from(JSON.stringify([createdAt.toISOString(), id])).toString("base64url");
 
 @Resolver("User")
 export class UserResolver {
@@ -24,9 +32,20 @@ export class UserResolver {
   }
 
   @Query()
-  async users(): Promise<UserDTO[] | null> {
-    const users = await this.userRepository.findAll();
-    return users.map(mapUserToDTO);
+  async users(@Args("first") first: number | null): Promise<ConnectionDTO<UserDTO>> {
+    const limit = Math.min(first ?? DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE);
+    const users = await this.userRepository.findPage({ limit: limit + 1 });
+    const page = users.slice(0, limit);
+    const edges = page.map((user) => ({ cursor: encodeCursor(user), node: mapUserToDTO(user) }));
+    return {
+      edges,
+      pageInfo: {
+        hasNextPage: users.length > limit,
+        hasPreviousPage: false,
+        startCursor: edges[0]?.cursor ?? null,
+        endCursor: edges.at(-1)?.cursor ?? null,
+      },
+    };
   }
 
   @ResolveField()

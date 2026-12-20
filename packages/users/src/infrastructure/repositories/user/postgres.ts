@@ -7,6 +7,7 @@ const fromDatabaseToUser = (row: any): User => ({
   id: row.id,
   firstName: row.first_name,
   lastName: row.last_name,
+  createdAt: row.created_at,
 });
 
 export class PostgresUserRepository extends UserRepository {
@@ -18,8 +19,10 @@ export class PostgresUserRepository extends UserRepository {
     return fromDatabaseToUser(result.rows[0]);
   }
 
-  async findAll(): Promise<User[]> {
-    const result = await pool.query(`SELECT * FROM "user"`);
+  async findPage({ limit }: { limit: number }): Promise<User[]> {
+    const result = await pool.query(`SELECT * FROM "user" ORDER BY created_at, id LIMIT $1`, [
+      limit,
+    ]);
     const milis = 10 + Math.round(Math.random() * 40);
     await new Promise((r) => setTimeout(r, milis));
     return result.rows.map(fromDatabaseToUser);
