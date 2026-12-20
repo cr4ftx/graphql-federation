@@ -14,7 +14,7 @@ type Group {
 
 type Query {
   user(id: String!): User
-  users(first: Int): UserConnection!
+  users(first: Int, after: String): UserConnection!
   groups: [Group!]!
 }
 

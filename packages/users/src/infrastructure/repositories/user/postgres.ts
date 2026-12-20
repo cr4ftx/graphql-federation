@@ -1,5 +1,5 @@
 import type { User } from "src/domain/entities/user";
-import { UserRepository } from "src/domain/repositories/user";
+import { type UserKey, UserRepository } from "src/domain/repositories/user";
 
 import { pool } from "../database";
 
@@ -19,10 +19,13 @@ export class PostgresUserRepository extends UserRepository {
     return fromDatabaseToUser(result.rows[0]);
   }
 
-  async findPage({ limit }: { limit: number }): Promise<User[]> {
-    const result = await pool.query(`SELECT * FROM "user" ORDER BY created_at, id LIMIT $1`, [
-      limit,
-    ]);
+  async findPage({ after, limit }: { after?: UserKey; limit: number }): Promise<User[]> {
+    const result = after
+      ? await pool.query(
+          `SELECT * FROM "user" WHERE (created_at, id) > ($1, $2) ORDER BY created_at, id LIMIT $3`,
+          [after.createdAt, after.id, limit],
+        )
+      : await pool.query(`SELECT * FROM "user" ORDER BY created_at, id LIMIT $1`, [limit]);
     const milis = 10 + Math.round(Math.random() * 40);
     await new Promise((r) => setTimeout(r, milis));
     return result.rows.map(fromDatabaseToUser);

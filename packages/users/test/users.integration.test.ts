@@ -109,6 +109,21 @@ describe("users subgraph", () => {
     expect(pageInfo).toEqual({ hasNextPage: true, endCursor: edges[0].cursor });
   });
 
+  it("returns the page after a cursor", async () => {
+    const query = `query ($after: String) {
+      users(first: 1, after: $after) {
+        edges { node { id } }
+        pageInfo { hasNextPage endCursor }
+      }
+    }`;
+    const first = await graphql(query);
+    const second = await graphql(query, { after: first.data.users.pageInfo.endCursor });
+
+    expect(second.errors).toBeUndefined();
+    expect(second.data.users.edges).toEqual([{ node: { id: BOB_ID } }]);
+    expect(second.data.users.pageInfo.hasNextPage).toBe(false);
+  });
+
   it("lists groups, including the seeded one", async () => {
     const result = await graphql(`{ groups { id name } }`);
 
