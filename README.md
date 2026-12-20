@@ -66,8 +66,7 @@ resolves every `User` reference of an `_entities` call with one query instead of
 
 `src/simulation.gatling.ts` (`pnpm test:load`) load-tests the federated `users { recipes }`
 query through the router. `DATA_LOADER=true` on the recipes subgraph switches `User.recipes` to
-a batched dataloader. The simulation still queries `users` as a list, so it needs updating for
-the connection.
+a batched dataloader.
 
 ## Notes
 

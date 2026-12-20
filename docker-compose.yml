@@ -16,7 +16,7 @@ services:
       - ./postgres-init.sql:/docker-entrypoint-initdb.d/init.sql
 
   hive-router:
-    image: ghcr.io/graphql-hive/router:latest
+    image: ghcr.io/graphql-hive/router:0.6.2
     volumes:
       - ./supergraph.graphql:/app/supergraph.graphql
       - ./router.config.yaml:/app/router.config.yaml

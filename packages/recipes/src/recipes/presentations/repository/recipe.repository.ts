@@ -50,7 +50,7 @@ const findById = async (id: string): Promise<Recipe | null> => {
   return fromDatabaseToRecipe(result.rows[0]);
 };
 
-// findPage for one user's recipes, with the pg_sleep that simulates a slow database.
+// findPage for one user's recipes.
 const findPageByUserId = async (
   userId: string,
   { after, before, limit, inverted }: PageArgs,
@@ -68,14 +68,14 @@ const findPageByUserId = async (
   values.push(limit);
   const direction = inverted ? "DESC" : "ASC";
   const result = await pool.query(
-    `SELECT * FROM "recipe", pg_sleep(0.1 + random() * 0.4) WHERE ${conditions.join(" AND ")} ORDER BY created_at ${direction}, id ${direction} LIMIT $${values.length}`,
+    `SELECT * FROM "recipe" WHERE ${conditions.join(" AND ")} ORDER BY created_at ${direction}, id ${direction} LIMIT $${values.length}`,
     values,
   );
   return result.rows.map((row) => fromDatabaseToRecipe(row));
 };
 
-// The first page of each user's recipes in one query. ROW_NUMBER rather than a LATERAL join:
-// with no index on user_id, LATERAL would scan the table once per user, this scans it once.
+// The first page of each user's recipes in one query. ROW_NUMBER reads every recipe of the
+// batch's users before filtering; a LATERAL join on the user_id index would stop at `limit` each.
 const findFirstPagesByUserIds = async (
   userIds: readonly string[],
   { limit, inverted }: Pick<PageArgs, "limit" | "inverted">,
@@ -86,7 +86,7 @@ const findFirstPagesByUserIds = async (
       SELECT recipe.*, ROW_NUMBER() OVER (
         PARTITION BY user_id ORDER BY created_at ${direction}, id ${direction}
       ) AS rank
-      FROM "recipe", pg_sleep(0.1 + random() * 0.4)
+      FROM "recipe"
       WHERE user_id = ANY($1::uuid[])
     ) ranked WHERE rank <= $2 ORDER BY user_id, rank`,
     [userIds, limit],

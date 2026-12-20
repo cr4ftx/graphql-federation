@@ -1,6 +1,6 @@
 TRUNCATE "recipe";
 
--- 50-100 recipes for each of the 100 users seeded by the users package; user ids use the
+-- 50-100 recipes for each of the 100,000 users seeded by the users package; user ids use the
 -- same md5('user-' || n) derivation as users/seed.sql.
 WITH recipe_data as (
   SELECT
@@ -61,9 +61,11 @@ WITH recipe_data as (
       ELSE '{"Mixed Vegetables", "Olive Oil", "Herbs", "Garlic", "Salt"}'
     END::text[] as ingredients
   FROM
-    generate_series(1, 100) u(n)
-  CROSS JOIN
-    generate_series(1, (50 + random() * 50)::int) recipe_num
+    generate_series(1, 100000) u(n)
+  -- LATERAL with a reference to u.n, so random() runs once per user. An uncorrelated
+  -- generate_series is evaluated once and would give every user the same count.
+  CROSS JOIN LATERAL
+    generate_series(1, (50 + random() * 50 + u.n * 0)::int) recipe_num
 )
 INSERT INTO "recipe" (id, title, description, user_id, ingredients)
 SELECT recipe_id, title, description, user_id, ingredients FROM recipe_data;
