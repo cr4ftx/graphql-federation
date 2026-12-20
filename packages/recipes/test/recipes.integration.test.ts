@@ -245,6 +245,19 @@ describe("recipes subgraph", () => {
       expect(edges).toEqual([{ cursor: expect.any(String), node: { id: SALAD_ID } }]);
       expect(pageInfo).toMatchObject({ hasNextPage: false, hasPreviousPage: true });
     });
+
+    it("returns the last page of a user's recipes", async () => {
+      const result = await userRecipes([ALICE_ID, BOB_ID], "last: 1");
+
+      expect(result.errors).toBeUndefined();
+      const [alice, bob] = result.data._entities;
+      expect(alice.recipes.edges).toEqual([{ cursor: expect.any(String), node: { id: SALAD_ID } }]);
+      expect(alice.recipes.pageInfo.hasPreviousPage).toBe(true);
+      expect(bob.recipes.edges).toEqual([
+        { cursor: expect.any(String), node: { id: PANCAKES_ID } },
+      ]);
+      expect(bob.recipes.pageInfo.hasPreviousPage).toBe(false);
+    });
   });
 
   it("loads every user's first page in one query with DATA_LOADER=true", async () => {
