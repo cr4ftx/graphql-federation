@@ -11,7 +11,8 @@ export const builder = new SchemaBuilder<{
   };
 }>({
   plugins: [DirectivesPlugin, RelayPlugin, FederationPlugin],
-  relay: {},
+  // The users subgraph defines PageInfo too.
+  relay: { pageInfoTypeOptions: { shareable: true } },
   defaultFieldNullability: false,
 });
 

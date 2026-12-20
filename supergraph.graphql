@@ -66,11 +66,20 @@ A date-time string at UTC, such as 2007-12-03T10:15:30Z, compliant with the `dat
 """
 scalar DateTimeISO @join__type(graph: RECIPES)
 
+type PageInfo @join__type(graph: RECIPES) @join__type(graph: USERS) {
+  hasNextPage: Boolean!
+  hasPreviousPage: Boolean!
+  startCursor: String
+  endCursor: String
+}
+
 type Query @join__type(graph: RECIPES) @join__type(graph: USERS) {
   recipe(id: String!): Recipe @join__field(graph: RECIPES)
-  recipes: [Recipe!]! @join__field(graph: RECIPES)
+  recipes(before: String, after: String, first: Int, last: Int): RecipeConnection!
+    @join__field(graph: RECIPES)
   user(id: String!): User @join__field(graph: USERS)
-  users: [User!]! @join__field(graph: USERS)
+  users(first: Int, after: String, last: Int, before: String): UserConnection!
+    @join__field(graph: USERS)
   groups: [Group!]! @join__field(graph: USERS)
 }
 
@@ -82,6 +91,16 @@ type Recipe @join__type(graph: RECIPES, key: "id") {
   title: String!
   userId: String!
   user: User!
+}
+
+type RecipeConnection @join__type(graph: RECIPES) {
+  pageInfo: PageInfo!
+  edges: [RecipeEdge!]!
+}
+
+type RecipeEdge @join__type(graph: RECIPES) {
+  node: Recipe!
+  cursor: String!
 }
 
 type User
@@ -97,4 +116,14 @@ type User
 type Group @join__type(graph: USERS) {
   id: ID!
   name: String!
+}
+
+type UserConnection @join__type(graph: USERS) {
+  edges: [UserEdge!]!
+  pageInfo: PageInfo!
+}
+
+type UserEdge @join__type(graph: USERS) {
+  cursor: String!
+  node: User!
 }
