@@ -61,6 +61,7 @@ beforeAll(async () => {
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.restoreAllMocks();
 });
 
 afterAll(async () => {
@@ -265,13 +266,9 @@ describe("recipes subgraph", () => {
     const { pool } = await import("../src/recipes/presentations/repository/database.js");
     const query = vi.spyOn(pool, "query");
 
-    try {
-      const result = await userRecipes([ALICE_ID, BOB_ID], "first: 1");
+    const result = await userRecipes([ALICE_ID, BOB_ID], "first: 1");
 
-      expect(result.errors).toBeUndefined();
-      expect(query).toHaveBeenCalledTimes(1);
-    } finally {
-      query.mockRestore();
-    }
+    expect(result.errors).toBeUndefined();
+    expect(query).toHaveBeenCalledTimes(1);
   });
 });

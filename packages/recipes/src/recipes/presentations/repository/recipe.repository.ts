@@ -12,15 +12,15 @@ const fromDatabaseToRecipe = (row: any): Recipe => ({
 
 export type RecipeKey = Pick<Recipe, "createdAt" | "id">;
 
-// Keyset pagination over (created_at, id). `inverted` reads backwards from `before`, as
-// Relay's `last` needs; rows then come newest first and the caller reverses them.
-type PageArgs = {
+export type PageArgs = {
   after?: RecipeKey;
   before?: RecipeKey;
   limit: number;
   inverted: boolean;
 };
 
+// Keyset pagination over (created_at, id). `inverted` reads backwards from `before`, as
+// Relay's `last` needs; rows then come newest first and the caller reverses them.
 const findPage = async ({ after, before, limit, inverted }: PageArgs): Promise<Recipe[]> => {
   const conditions: string[] = [];
   const values: unknown[] = [];

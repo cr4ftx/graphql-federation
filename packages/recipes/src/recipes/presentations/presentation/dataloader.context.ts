@@ -3,9 +3,9 @@ import { AsyncLocalStorage } from "async_hooks";
 import DataLoader from "dataloader";
 
 import type { Recipe } from "../domain/recipe.js";
-import { recipeRepository } from "../repository/recipe.repository.js";
+import { type PageArgs, recipeRepository } from "../repository/recipe.repository.js";
 
-type FirstPage = { limit: number; inverted: boolean };
+type FirstPage = Pick<PageArgs, "limit" | "inverted">;
 
 interface DataLoaderContext {
   // One loader per page shape: DataLoader only batches keys given to the same loader, and one
