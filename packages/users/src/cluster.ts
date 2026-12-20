@@ -7,5 +7,5 @@ if (cluster.isPrimary) {
   cluster.on("exit", () => cluster.fork());
 } else {
   // CommonJS package: no top-level await.
-  void import("./main");
+  void import("./main.js");
 }
