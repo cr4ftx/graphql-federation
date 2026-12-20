@@ -124,6 +124,23 @@ describe("users subgraph", () => {
     expect(second.data.users.pageInfo.hasNextPage).toBe(false);
   });
 
+  it("pages backwards with last and before", async () => {
+    const query = `query ($before: String) {
+      users(last: 1, before: $before) {
+        edges { node { id } }
+        pageInfo { hasPreviousPage startCursor }
+      }
+    }`;
+    const last = await graphql(query);
+    const previous = await graphql(query, { before: last.data.users.pageInfo.startCursor });
+
+    expect(last.errors).toBeUndefined();
+    expect(last.data.users.edges).toEqual([{ node: { id: BOB_ID } }]);
+    expect(last.data.users.pageInfo.hasPreviousPage).toBe(true);
+    expect(previous.data.users.edges).toEqual([{ node: { id: ALICE_ID } }]);
+    expect(previous.data.users.pageInfo.hasPreviousPage).toBe(false);
+  });
+
   it("lists groups, including the seeded one", async () => {
     const result = await graphql(`{ groups { id name } }`);
 

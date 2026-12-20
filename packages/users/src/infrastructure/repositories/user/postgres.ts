@@ -1,5 +1,5 @@
 import type { User } from "src/domain/entities/user";
-import { type UserKey, UserRepository } from "src/domain/repositories/user";
+import { type UserPage, UserRepository } from "src/domain/repositories/user";
 
 import { pool } from "../database";
 
@@ -19,13 +19,24 @@ export class PostgresUserRepository extends UserRepository {
     return fromDatabaseToUser(result.rows[0]);
   }
 
-  async findPage({ after, limit }: { after?: UserKey; limit: number }): Promise<User[]> {
-    const result = after
-      ? await pool.query(
-          `SELECT * FROM "user" WHERE (created_at, id) > ($1, $2) ORDER BY created_at, id LIMIT $3`,
-          [after.createdAt, after.id, limit],
-        )
-      : await pool.query(`SELECT * FROM "user" ORDER BY created_at, id LIMIT $1`, [limit]);
+  async findPage({ after, before, limit, inverted }: UserPage): Promise<User[]> {
+    const conditions: string[] = [];
+    const values: unknown[] = [];
+    if (after) {
+      values.push(after.createdAt, after.id);
+      conditions.push(`(created_at, id) > ($${values.length - 1}, $${values.length})`);
+    }
+    if (before) {
+      values.push(before.createdAt, before.id);
+      conditions.push(`(created_at, id) < ($${values.length - 1}, $${values.length})`);
+    }
+    values.push(limit);
+    const where = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
+    const direction = inverted ? "DESC" : "ASC";
+    const result = await pool.query(
+      `SELECT * FROM "user" ${where} ORDER BY created_at ${direction}, id ${direction} LIMIT $${values.length}`,
+      values,
+    );
     const milis = 10 + Math.round(Math.random() * 40);
     await new Promise((r) => setTimeout(r, milis));
     return result.rows.map(fromDatabaseToUser);

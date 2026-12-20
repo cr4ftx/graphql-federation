@@ -38,21 +38,30 @@ export class UserResolver {
 
   @Query()
   async users(
-    @Args("first") first: number | null,
-    @Args("after") after: string | null,
+    @Args("first") first: number | null | undefined,
+    @Args("after") after: string | null | undefined,
+    @Args("last") last: number | null | undefined,
+    @Args("before") before: string | null | undefined,
   ): Promise<ConnectionDTO<UserDTO>> {
-    const limit = Math.min(first ?? DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE);
+    const inverted = last != null && first == null;
+    const limit = Math.min((inverted ? last : first) ?? DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE);
     const users = await this.userRepository.findPage({
       limit: limit + 1,
+      inverted,
       ...(after && { after: decodeCursor(after) }),
+      ...(before && { before: decodeCursor(before) }),
     });
+    const hasMore = users.length > limit;
     const page = users.slice(0, limit);
+    if (inverted) {
+      page.reverse();
+    }
     const edges = page.map((user) => ({ cursor: encodeCursor(user), node: mapUserToDTO(user) }));
     return {
       edges,
       pageInfo: {
-        hasNextPage: users.length > limit,
-        hasPreviousPage: false,
+        hasNextPage: !inverted && hasMore,
+        hasPreviousPage: inverted && hasMore,
         startCursor: edges[0]?.cursor ?? null,
         endCursor: edges.at(-1)?.cursor ?? null,
       },
