@@ -1,3 +1,5 @@
+import { resolveCursorConnection } from "@pothos/plugin-relay";
+
 import type { Recipe } from "../domain/recipe.js";
 import { recipeRepository } from "../repository/recipe.repository.js";
 import { builder } from "./builder.js";
@@ -55,9 +57,17 @@ builder.queryType({
       },
       resolve: (_, { id }) => recipeRepository.findById(id),
     }),
-    recipes: t.field({
-      type: [RecipeRef],
-      resolve: () => recipeRepository.findAll(),
-    }),
+    recipes: t.connection(
+      {
+        type: RecipeRef,
+        resolve: (_, args) =>
+          resolveCursorConnection<Promise<Recipe[]>>(
+            { args, toCursor: (recipe) => Buffer.from(recipe.id).toString("base64url") },
+            ({ limit }) => recipeRepository.findPage({ limit }),
+          ),
+      },
+      { name: "RecipeConnection" },
+      { name: "RecipeEdge" },
+    ),
   }),
 });

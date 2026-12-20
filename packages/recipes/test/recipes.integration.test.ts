@@ -94,16 +94,20 @@ describe("recipes subgraph", () => {
     });
   });
 
-  it("lists recipes, including the seeded ones", async () => {
-    const result = await graphql(`{ recipes { id title } }`);
+  it("returns the first page of recipes, oldest first", async () => {
+    const result = await graphql(`{
+      recipes(first: 1) {
+        edges { cursor node { id title } }
+        pageInfo { hasNextPage endCursor }
+      }
+    }`);
 
     expect(result.errors).toBeUndefined();
-    expect(result.data.recipes).toEqual(
-      expect.arrayContaining([
-        { id: CURRY_ID, title: "Alice's Curry" },
-        { id: PANCAKES_ID, title: "Bob's Pancakes" },
-      ]),
-    );
+    const { edges, pageInfo } = result.data.recipes;
+    expect(edges).toEqual([
+      { cursor: expect.any(String), node: { id: CURRY_ID, title: "Alice's Curry" } },
+    ]);
+    expect(pageInfo).toEqual({ hasNextPage: true, endCursor: edges[0].cursor });
   });
 
   it("references the recipe's author as a User entity", async () => {

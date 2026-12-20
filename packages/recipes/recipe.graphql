@@ -6,9 +6,16 @@ A date-time string at UTC, such as 2007-12-03T10:15:30Z, compliant with the `dat
 """
 scalar DateTimeISO
 
+type PageInfo {
+  hasNextPage: Boolean!
+  hasPreviousPage: Boolean!
+  startCursor: String
+  endCursor: String
+}
+
 type Query {
   recipe(id: String!): Recipe
-  recipes: [Recipe!]!
+  recipes(before: String, after: String, first: Int, last: Int): RecipeConnection!
 }
 
 type Recipe @key(fields: "id") {
@@ -19,6 +26,16 @@ type Recipe @key(fields: "id") {
   title: String!
   userId: String!
   user: User!
+}
+
+type RecipeConnection {
+  pageInfo: PageInfo!
+  edges: [RecipeEdge!]!
+}
+
+type RecipeEdge {
+  node: Recipe!
+  cursor: String!
 }
 
 type User @key(fields: "id") @extends {

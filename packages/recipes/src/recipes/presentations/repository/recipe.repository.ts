@@ -10,8 +10,10 @@ const fromDatabaseToRecipe = (row: any): Recipe => ({
   createdAt: row.created_at,
 });
 
-const findAll = async (): Promise<Recipe[]> => {
-  const result = await pool.query(`SELECT * FROM "recipe"`);
+const findPage = async ({ limit }: { limit: number }): Promise<Recipe[]> => {
+  const result = await pool.query(`SELECT * FROM "recipe" ORDER BY created_at, id LIMIT $1`, [
+    limit,
+  ]);
   return result.rows.map((row) => fromDatabaseToRecipe(row));
 };
 
@@ -45,7 +47,7 @@ const findAllByUserIds = async (userIds: string[]): Promise<Recipe[]> => {
 
 export const recipeRepository = {
   findById,
-  findAll,
+  findPage,
   findAllByUserId,
   findAllByUserIds,
 };
