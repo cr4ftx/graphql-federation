@@ -1,4 +1,13 @@
-import { Args, Parent, Query, ResolveField, Resolver, ResolveReference } from "@nestjs/graphql";
+import {
+  Args,
+  Context,
+  Parent,
+  Query,
+  ResolveField,
+  Resolver,
+  ResolveReference,
+} from "@nestjs/graphql";
+import DataLoader from "dataloader";
 import { GraphQLError } from "graphql";
 import type { User } from "src/domain/entities/user";
 import { GroupRepository } from "src/domain/repositories/group";
@@ -35,6 +44,10 @@ const decodeCursor = (cursor: string): UserKey => {
   }
   return { createdAt, id: key[1] };
 };
+
+// One loader per request, keyed on the GraphQL context object, which Apollo creates per request:
+// the references of one `_entities` call then become one query.
+const userLoaders = new WeakMap<object, DataLoader<string, User | null>>();
 
 @Resolver("User")
 export class UserResolver {
@@ -99,11 +112,23 @@ export class UserResolver {
   }
 
   @ResolveReference()
-  async resolveReference(ref: UserDTO) {
-    const user = await this.userRepository.findById(ref.id);
+  async resolveReference(@Parent() ref: UserDTO, @Context() context: object) {
+    const user =
+      process.env.DATA_LOADER === "true"
+        ? await this.userLoader(context).load(ref.id)
+        : await this.userRepository.findById(ref.id);
     if (!user) {
       return null;
     }
     return mapUserToDTO(user);
+  }
+
+  private userLoader(context: object): DataLoader<string, User | null> {
+    let loader = userLoaders.get(context);
+    if (!loader) {
+      loader = new DataLoader((ids) => this.userRepository.findByIds(ids));
+      userLoaders.set(context, loader);
+    }
+    return loader;
   }
 }

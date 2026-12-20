@@ -59,7 +59,8 @@ keyset-based on `(created_at, id)`, oldest first; the page size defaults to 20 a
 
 With `DATA_LOADER=true`, a cursorless page of `User.recipes` (`first` or `last` alone) for every
 user in a request comes from one query (`ROW_NUMBER() OVER (PARTITION BY user_id …)`). A page with `after`/`before` takes the
-per-user query instead, since a cursor belongs to one user.
+per-user query instead, since a cursor belongs to one user. On the users subgraph, the same flag
+resolves every `User` reference of an `_entities` call with one query instead of one per reference.
 
 ## Benchmarks
 
