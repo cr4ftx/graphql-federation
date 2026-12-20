@@ -9,6 +9,10 @@ A sandbox for Apollo Federation 2: two subgraphs behind a Hive router, each with
   - The builder sets `defaultFieldNullability: false`, so fields are non-null unless marked `nullable: true`. That keeps the SDL matching the old contract.
   - `DATA_LOADER=true` batches cursorless `User.recipes` pages (`first` or `last` alone) into one query per request; pages with `after`/`before` stay per-user, since a cursor belongs to one user. The unbatched path stays on purpose for benchmarking.
 
+## Scaling
+
+Each subgraph's `src/cluster.ts` (`pnpm start`) forks `WORKERS` processes (default: CPU count) that share its port through `node:cluster`, so the router keeps one URL per subgraph. A worker that dies stays dead, so a load test shows the crash instead of a silent respawn. recipes runs under `node --import tsx` with no build step: forked workers inherit the loader through `execArgv`. Each worker has its own `max: 1` pool, so Postgres connections scale with `WORKERS`.
+
 ## Composition
 
 Composition is file-based: `pnpm compose` prints the recipes SDL, composes both SDL files into `supergraph.graphql`, and the router reads that file. Commit the regenerated `recipe.graphql` and `supergraph.graphql` with any schema change. Composed output is unformatted, so run `pnpm fmt` afterwards to keep the diff to real changes.
@@ -21,7 +25,7 @@ One `pnpm install` at the root installs every package (pnpm workspace, version p
 
 ## Tests
 
-All suites need Docker (Postgres via testcontainers).
+All suites need Docker (Postgres via testcontainers), except each package's `cluster.integration.test.ts`, which only spawns the entry.
 
 - **Integration** (`pnpm test:integration`, or `pnpm test` in a package): each subgraph over HTTP, including federation `_entities`. The users package's vitest only picks up `test/**/*.integration.test.ts`.
 - **E2E** (`pnpm test:e2e`): starts both subgraphs and the Hive router, composing from the **committed** SDL files, so regenerate them before running.
