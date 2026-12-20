@@ -1,6 +1,8 @@
 -- Up Migration
 ALTER TABLE "recipe" ADD PRIMARY KEY (id);
-ALTER TABLE "recipe" ADD COLUMN created_at TIMESTAMPTZ NOT NULL DEFAULT now();
+ALTER TABLE "recipe" ADD COLUMN created_at TIMESTAMPTZ(3) NOT NULL DEFAULT now();
+-- Millisecond precision: cursors carry the timestamp as a JS Date, which would truncate
+-- microseconds and make the keyset comparison return the cursor's own row again.
 -- Keyset pagination orders by (created_at, id).
 CREATE INDEX recipe_created_at_id_idx ON "recipe" (created_at, id);
 

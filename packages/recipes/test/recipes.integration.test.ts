@@ -110,6 +110,21 @@ describe("recipes subgraph", () => {
     expect(pageInfo).toEqual({ hasNextPage: true, endCursor: edges[0].cursor });
   });
 
+  it("returns the page after a cursor", async () => {
+    const query = `query ($after: String) {
+      recipes(first: 1, after: $after) {
+        edges { node { id } }
+        pageInfo { hasNextPage endCursor }
+      }
+    }`;
+    const first = await graphql(query);
+    const second = await graphql(query, { after: first.data.recipes.pageInfo.endCursor });
+
+    expect(second.errors).toBeUndefined();
+    expect(second.data.recipes.edges).toEqual([{ node: { id: PANCAKES_ID } }]);
+    expect(second.data.recipes.pageInfo.hasNextPage).toBe(false);
+  });
+
   it("references the recipe's author as a User entity", async () => {
     const result = await graphql(
       `query ($id: String!) {

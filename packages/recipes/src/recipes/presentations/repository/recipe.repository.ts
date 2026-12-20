@@ -10,10 +10,21 @@ const fromDatabaseToRecipe = (row: any): Recipe => ({
   createdAt: row.created_at,
 });
 
-const findPage = async ({ limit }: { limit: number }): Promise<Recipe[]> => {
-  const result = await pool.query(`SELECT * FROM "recipe" ORDER BY created_at, id LIMIT $1`, [
-    limit,
-  ]);
+export type RecipeKey = Pick<Recipe, "createdAt" | "id">;
+
+const findPage = async ({
+  after,
+  limit,
+}: {
+  after?: RecipeKey;
+  limit: number;
+}): Promise<Recipe[]> => {
+  const result = after
+    ? await pool.query(
+        `SELECT * FROM "recipe" WHERE (created_at, id) > ($1, $2) ORDER BY created_at, id LIMIT $3`,
+        [after.createdAt, after.id, limit],
+      )
+    : await pool.query(`SELECT * FROM "recipe" ORDER BY created_at, id LIMIT $1`, [limit]);
   return result.rows.map((row) => fromDatabaseToRecipe(row));
 };
 

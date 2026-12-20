@@ -1,9 +1,17 @@
 import { resolveCursorConnection } from "@pothos/plugin-relay";
 
 import type { Recipe } from "../domain/recipe.js";
-import { recipeRepository } from "../repository/recipe.repository.js";
+import { type RecipeKey, recipeRepository } from "../repository/recipe.repository.js";
 import { builder } from "./builder.js";
 import { getRecipeLoader as getRecipeByUserIdLoader } from "./dataloader.context.js";
+
+const encodeCursor = ({ createdAt, id }: Recipe): string =>
+  Buffer.from(JSON.stringify([createdAt.toISOString(), id])).toString("base64url");
+
+const decodeCursor = (cursor: string): RecipeKey => {
+  const [createdAt, id] = JSON.parse(Buffer.from(cursor, "base64url").toString());
+  return { createdAt: new Date(createdAt), id };
+};
 
 const RecipeRef = builder.objectRef<Recipe>("Recipe");
 
@@ -62,8 +70,9 @@ builder.queryType({
         type: RecipeRef,
         resolve: (_, args) =>
           resolveCursorConnection<Promise<Recipe[]>>(
-            { args, toCursor: (recipe) => Buffer.from(recipe.id).toString("base64url") },
-            ({ limit }) => recipeRepository.findPage({ limit }),
+            { args, toCursor: encodeCursor },
+            ({ after, limit }) =>
+              recipeRepository.findPage({ limit, ...(after && { after: decodeCursor(after) }) }),
           ),
       },
       { name: "RecipeConnection" },
